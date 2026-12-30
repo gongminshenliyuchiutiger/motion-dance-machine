@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <meta name="description" content="Motion Dance Machine — 賽博霓虹體感跳舞機，內建 3D 霓虹小人帶跳教學教練、全身手舞足蹈攝影機動作偵測與 Web Audio 電子舞曲節奏合成。">
+    <title>Motion Dance Machine</title>
+
+    <!-- 字體：賽博科技感英文與清晰繁體中文 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet">
+
+    <!-- 全站唯一圖示庫：Font Awesome 6 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+
+    <!-- 主樣式表 -->
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <!-- 動態背景霓虹舞台層 -->
+    <div class="stage-bg" aria-hidden="true">
+        <div class="stage-grid"></div>
+        <div class="stage-glow stage-glow-left"></div>
+        <div class="stage-glow stage-glow-right"></div>
+    </div>
+
+    <!-- 頂部導覽與網頁主標題 -->
+    <header class="site-header">
+        <div class="header-inner">
+            <div class="brand-group">
+                <span class="brand-icon" aria-hidden="true">
+                    <i class="fa-solid fa-compact-disc fa-spin"></i>
+                </span>
+                <div class="brand-text">
+                    <h1 class="site-title">Motion Dance Machine</h1>
+                    <p class="site-subtitle">
+                        <i class="fa-solid fa-child-reaching"></i>
+                        <span>3D 小人帶跳教學 · 全身手舞足蹈體感街機</span>
+                    </p>
+                </div>
+            </div>
+
+            <div class="header-actions">
+                <button type="button" id="btn-camera-toggle" class="action-btn btn-camera" aria-pressed="false" title="開啟或關閉體感攝影機">
+                    <i class="fa-solid fa-video"></i>
+                    <span class="btn-label">開啟體感鏡頭</span>
+                </button>
+                <button type="button" id="btn-sound-toggle" class="action-btn btn-icon-text" aria-pressed="true" title="靜音或開啟音效">
+                    <i class="fa-solid fa-volume-high"></i>
+                    <span class="btn-label">音效</span>
+                </button>
+                <button type="button" id="btn-help" class="action-btn btn-icon-only" title="玩法與教學說明" aria-label="玩法與教學說明">
+                    <i class="fa-solid fa-circle-question"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主內容區：3D 教練 + 體感舞台 + 控制側欄 -->
+    <main class="main-layout">
+        <!-- 左側 / 中央：HUD + 雙核心舞台（3D 小人教練 + 體感跳舞舞台） -->
+        <section class="arcade-section" aria-label="體感跳舞機與 3D 教學舞台">
+            <!-- 頂部即時儀表板 HUD -->
+            <div class="hud-bar">
+                <div class="hud-card hud-score">
+                    <span class="hud-label"><i class="fa-solid fa-trophy"></i> 分數</span>
+                    <strong id="hud-score-value" class="hud-value">000000</strong>
+                </div>
+                <div class="hud-card hud-combo">
+                    <span class="hud-label"><i class="fa-solid fa-fire"></i> 連擊</span>
+                    <strong id="hud-combo-value" class="hud-value">0</strong>
+                </div>
+                <div class="hud-card hud-accuracy">
+                    <span class="hud-label"><i class="fa-solid fa-bullseye"></i> 準確度</span>
+                    <strong id="hud-accuracy-value" class="hud-value">100.0%</strong>
+                </div>
+                <div class="hud-card hud-groove">
+                    <span class="hud-label"><i class="fa-solid fa-heart-pulse"></i> 舞動活力</span>
+                    <div class="groove-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-label="舞動活力槽">
+                        <div id="hud-groove-fill" class="groove-fill" style="width: 50%;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 歌曲進度條與目前狀態 -->
+            <div class="song-progress-bar">
+                <div class="song-meta">
+                    <span class="song-badge">
+                        <i class="fa-solid fa-music"></i>
+                        <span id="current-song-name">Neon Pulse</span>
+                    </span>
+                    <span class="song-bpm-badge">
+                        <i class="fa-solid fa-gauge-high"></i>
+                        <span id="current-song-bpm">110 BPM</span>
+                    </span>
+                    <span id="body-activity-badge" class="activity-badge">
+                        <i class="fa-solid fa-child-reaching"></i>
+                        <span>全身活力：<b id="body-activity-pct">0%</b></span>
+                    </span>
+                    <span id="input-mode-badge" class="mode-badge">
+                        <i class="fa-solid fa-keyboard"></i>
+                        <span>鍵盤 / 觸控模式</span>
+                    </span>
+                </div>
+                <div class="progress-track">
+                    <div id="song-progress-fill" class="progress-fill"></div>
+                </div>
+            </div>
+
+            <!-- 雙核心互動舞台：左側 3D 小人舞蹈教練 + 右側體感節拍舞台 -->
+            <div class="stage-arena">
+                <!-- 3D 小人舞蹈教練教學舞台 -->
+                <div class="coach-3d-panel" aria-label="3D 小人舞蹈教練示範區">
+                    <div class="coach-header">
+                        <div class="coach-title-group">
+                            <span class="coach-badge"><i class="fa-solid fa-cube"></i> 3D 舞步教練</span>
+                            <span id="coach-status-tag" class="coach-status-tag">
+                                <i class="fa-solid fa-graduation-cap"></i> 教學就緒
+                            </span>
+                        </div>
+                        <div class="coach-tools">
+                            <button type="button" id="btn-coach-slow" class="mini-tool-btn" aria-pressed="false" title="切換 0.6x 慢動作拆解教學">
+                                <i class="fa-solid fa-person-walking"></i>
+                                <span>慢速</span>
+                            </button>
+                            <button type="button" id="btn-coach-orbit" class="mini-tool-btn" aria-pressed="false" title="切換 360 度環繞視角">
+                                <i class="fa-solid fa-rotate"></i>
+                                <span>360°</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="coach-body-grid">
+                        <!-- Three.js 3D 渲染視窗 -->
+                        <div id="coach-3d-viewport" class="coach-3d-viewport" title="按住左右拖曳可旋轉 3D 教練視角">
+                            <div class="coach-orbit-hint" aria-hidden="true">
+                                <i class="fa-solid fa-left-right"></i> 拖曳轉動視角
+                            </div>
+                            <div id="coach-feedback-pill" class="coach-feedback-pill hidden">
+                                <i class="fa-solid fa-check"></i>
+                                <span id="coach-feedback-text">動作達標！</span>
+                            </div>
+                        </div>
+
+                        <div class="coach-controls-stack">
+                            <!-- 動作口訣即時提示框 -->
+                            <div id="coach-cue-box" class="coach-cue-box">
+                                <div class="cue-move-title">
+                                    <i id="coach-move-icon" class="fa-solid fa-child-reaching"></i>
+                                    <strong id="coach-move-name">節拍暖身律動</strong>
+                                </div>
+                                <p id="coach-move-cue" class="cue-move-desc">雙腳微開，雙膝跟著鼓點輕鬆上下彈跳，點選下方招式讓 3D 教練示範！</p>
+                            </div>
+
+                            <!-- 6 大手舞足蹈舞步點學列 + 一鍵連續示範 -->
+                            <div class="coach-move-bar" role="group" aria-label="3D 小人舞步點學選單">
+                                <button type="button" class="move-chip" data-move="leftHigh">
+                                    <i class="fa-solid fa-arrow-left"></i>
+                                    <span>左手高舉</span>
+                                </button>
+                                <button type="button" class="move-chip" data-move="leftLow">
+                                    <i class="fa-solid fa-arrow-down"></i>
+                                    <span>左滑舞步</span>
+                                </button>
+                                <button type="button" class="move-chip" data-move="rightLow">
+                                    <i class="fa-solid fa-arrow-up"></i>
+                                    <span>右滑舞步</span>
+                                </button>
+                                <button type="button" class="move-chip" data-move="rightHigh">
+                                    <i class="fa-solid fa-arrow-right"></i>
+                                    <span>右手高舉</span>
+                                </button>
+                                <button type="button" class="move-chip move-chip-special" data-move="handsUp">
+                                    <i class="fa-solid fa-hands-clapping"></i>
+                                    <span>雙手舉高</span>
+                                </button>
+                                <button type="button" class="move-chip move-chip-fever" data-move="freestyle">
+                                    <i class="fa-solid fa-fire-flame-curved"></i>
+                                    <span>手舞足蹈</span>
+                                </button>
+                            </div>
+                            <button type="button" id="btn-coach-demo" class="coach-demo-btn" aria-pressed="false">
+                                <i class="fa-solid fa-chalkboard-user"></i>
+                                <span id="coach-demo-label">讓 3D 教練連跳教學一遍</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 右側：體感互動節拍舞台 -->
+                <div id="dance-stage" class="dance-stage direction-down layout-corners">
+                    <!-- 隱藏的攝影機視訊來源 -->
+                    <video id="camera-video" class="hidden-video" playsinline muted autoplay></video>
+
+                    <!-- 底層畫布：渲染攝影機影像、動態熱區光暈與音訊視覺頻譜 -->
+                    <canvas id="camera-canvas" class="stage-canvas"></canvas>
+
+                    <!-- 粒子與擊中特效畫布 -->
+                    <canvas id="fx-canvas" class="stage-canvas fx-canvas"></canvas>
+
+                    <!-- 全身手舞足蹈狂熱時刻橫幅 -->
+                    <div id="freestyle-banner" class="freestyle-banner hidden" aria-live="polite">
+                        <i class="fa-solid fa-fire-flame-curved"></i>
+                        <span>全身手舞足蹈狂熱！雙手揮起來、扭動狂加分！</span>
+                        <i class="fa-solid fa-child-reaching"></i>
+                    </div>
+
+                    <!-- 體感感應熱區顯示層（四肢方位感應：左上左手高舉、左下左滑步、右下右滑步、右上右手高舉） -->
+                    <div id="motion-zones-layer" class="motion-zones-layer" aria-hidden="true">
+                        <div class="motion-zone zone-0" data-lane="0">
+                            <div class="zone-header">
+                                <i class="fa-solid fa-hand-sparkles"></i>
+                                <span>左手高舉</span>
+                            </div>
+                            <div class="zone-meter"><div class="zone-meter-fill" id="zone-fill-0"></div></div>
+                        </div>
+                        <div class="motion-zone zone-1" data-lane="1">
+                            <div class="zone-header">
+                                <i class="fa-solid fa-shoe-prints"></i>
+                                <span>左滑舞步</span>
+                            </div>
+                            <div class="zone-meter"><div class="zone-meter-fill" id="zone-fill-1"></div></div>
+                        </div>
+                        <div class="motion-zone zone-2" data-lane="2">
+                            <div class="zone-header">
+                                <i class="fa-solid fa-shoe-prints"></i>
+                                <span>右滑舞步</span>
+                            </div>
+                            <div class="zone-meter"><div class="zone-meter-fill" id="zone-fill-2"></div></div>
+                        </div>
+                        <div class="motion-zone zone-3" data-lane="3">
+                            <div class="zone-header">
+                                <i class="fa-solid fa-hand-sparkles"></i>
+                                <span>右手高舉</span>
+                            </div>
+                            <div class="zone-meter"><div class="zone-meter-fill" id="zone-fill-3"></div></div>
+                        </div>
+                    </div>
+
+                    <!-- 四道節奏軌道層 -->
+                    <div class="lanes-container" id="lanes-container">
+                        <div class="lane lane-0" data-lane="0">
+                            <div class="lane-beam"></div>
+                            <div class="lane-notes" id="lane-notes-0"></div>
+                        </div>
+                        <div class="lane lane-1" data-lane="1">
+                            <div class="lane-beam"></div>
+                            <div class="lane-notes" id="lane-notes-1"></div>
+                        </div>
+                        <div class="lane lane-2" data-lane="2">
+                            <div class="lane-beam"></div>
+                            <div class="lane-notes" id="lane-notes-2"></div>
+                        </div>
+                        <div class="lane lane-3" data-lane="3">
+                            <div class="lane-beam"></div>
+                            <div class="lane-notes" id="lane-notes-3"></div>
+                        </div>
+                    </div>
+
+                    <!-- 判定線與四個互動箭頭判定區（全面採用 Font Awesome 箭頭） -->
+                    <div class="receptor-row" id="receptor-row">
+                        <button type="button" class="receptor receptor-0" data-lane="0" aria-label="左手高舉（D 或左鍵）">
+                            <span class="receptor-ring"></span>
+                            <i class="fa-solid fa-arrow-left"></i>
+                            <span class="receptor-key">D / <i class="fa-solid fa-caret-left"></i></span>
+                        </button>
+                        <button type="button" class="receptor receptor-1" data-lane="1" aria-label="左滑舞步（F 或下鍵）">
+                            <span class="receptor-ring"></span>
+                            <i class="fa-solid fa-arrow-down"></i>
+                            <span class="receptor-key">F / <i class="fa-solid fa-caret-down"></i></span>
+                        </button>
+                        <button type="button" class="receptor receptor-2" data-lane="2" aria-label="右滑舞步（J 或上鍵）">
+                            <span class="receptor-ring"></span>
+                            <i class="fa-solid fa-arrow-up"></i>
+                            <span class="receptor-key">J / <i class="fa-solid fa-caret-up"></i></span>
+                        </button>
+                        <button type="button" class="receptor receptor-3" data-lane="3" aria-label="右手高舉（K 或右鍵）">
+                            <span class="receptor-ring"></span>
+                            <i class="fa-solid fa-arrow-right"></i>
+                            <span class="receptor-key">K / <i class="fa-solid fa-caret-right"></i></span>
+                        </button>
+                    </div>
+
+                    <!-- 中央浮動判定回饋與大連擊數字 -->
+                    <div class="judgment-overlay" aria-live="polite">
+                        <div id="judgment-text" class="judgment-text"></div>
+                        <div id="stage-combo-badge" class="stage-combo-badge">
+                            <span id="stage-combo-num">0</span>
+                            <small>COMBO</small>
+                        </div>
+                    </div>
+
+                    <!-- 遊戲狀態覆蓋層（待機 / 倒數 / 暫停） -->
+                    <div id="stage-overlay" class="stage-overlay active">
+                        <div class="overlay-content" id="overlay-ready">
+                            <div class="overlay-icon-ring">
+                                <i class="fa-solid fa-child-reaching"></i>
+                            </div>
+                            <h2 class="overlay-title">跟著 3D 教練手舞足蹈！</h2>
+                            <p class="overlay-desc">
+                                先點選左側 <strong>3D 舞步教練</strong> 學習動作，再開啟鏡頭跟著高舉雙手、左右滑步與全身狂舞；也能以鍵盤 <strong>D F J K</strong>、<strong>空白鍵（雙手舉高）</strong> 或點擊按鈕暢玩！
+                            </p>
+                            <div class="overlay-buttons">
+                                <button type="button" id="btn-start-game" class="primary-glow-btn">
+                                    <i class="fa-solid fa-play"></i>
+                                    <span>開始跳舞</span>
+                                </button>
+                                <button type="button" id="btn-overlay-camera" class="secondary-glow-btn">
+                                    <i class="fa-solid fa-camera"></i>
+                                    <span>啟用體感鏡頭</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="overlay-content hidden" id="overlay-countdown">
+                            <div id="countdown-number" class="countdown-number">3</div>
+                            <p class="countdown-hint"><i class="fa-solid fa-wave-square"></i> 看著 3D 教練準備手舞足蹈！</p>
+                        </div>
+
+                        <div class="overlay-content hidden" id="overlay-paused">
+                            <div class="overlay-icon-ring">
+                                <i class="fa-solid fa-pause"></i>
+                            </div>
+                            <h2 class="overlay-title">遊戲暫停</h2>
+                            <div class="overlay-buttons">
+                                <button type="button" id="btn-resume-game" class="primary-glow-btn">
+                                    <i class="fa-solid fa-play"></i>
+                                    <span>繼續跳舞</span>
+                                </button>
+                                <button type="button" id="btn-restart-from-pause" class="secondary-glow-btn">
+                                    <i class="fa-solid fa-rotate-right"></i>
+                                    <span>重新開始</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 舞台下方快速控制列（含一鍵雙手舉高狂歡按鈕） -->
+            <div class="stage-controls">
+                <button type="button" id="btn-hands-up" class="ctrl-btn ctrl-btn-handsup" title="觸發雙手舉高大招（鍵盤空白鍵）">
+                    <i class="fa-solid fa-hands-clapping"></i>
+                    <span>雙手舉高</span>
+                </button>
+                <button type="button" id="btn-pause-toggle" class="ctrl-btn" disabled>
+                    <i class="fa-solid fa-pause"></i>
+                    <span>暫停</span>
+                </button>
+                <button type="button" id="btn-restart" class="ctrl-btn" disabled>
+                    <i class="fa-solid fa-rotate-left"></i>
+                    <span>重玩</span>
+                </button>
+                <button type="button" id="btn-stop" class="ctrl-btn" disabled>
+                    <i class="fa-solid fa-stop"></i>
+                    <span>結束</span>
+                </button>
+                <button type="button" id="btn-direction-toggle" class="ctrl-btn" title="切換箭頭流動方向">
+                    <i class="fa-solid fa-arrows-up-down"></i>
+                    <span id="direction-label">下落模式</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- 右側：選歌與體感控制面板 -->
+        <aside class="control-sidebar" aria-label="曲目與體感設定面板">
+            <!-- 曲目選擇卡片 -->
+            <div class="panel-card">
+                <div class="panel-header">
+                    <h2><i class="fa-solid fa-list-ul"></i> 精選舞曲</h2>
+                    <span class="panel-tag"><i class="fa-solid fa-wave-square"></i> 內建合成</span>
+                </div>
+
+                <div id="track-list" class="track-list" role="radiogroup" aria-label="選擇舞曲">
+                    <!-- 由 JavaScript 動態產生曲目按鈕 -->
+                </div>
+
+                <!-- 自訂本機音樂匯入 -->
+                <div class="custom-audio-box">
+                    <label for="custom-audio-input" class="custom-audio-label">
+                        <i class="fa-solid fa-file-audio"></i>
+                        <span id="custom-audio-text">匯入本機音檔 (MP3/WAV)</span>
+                    </label>
+                    <input type="file" id="custom-audio-input" accept="audio/*" class="sr-only">
+                    <div class="custom-bpm-row hidden" id="custom-bpm-row">
+                        <label for="custom-bpm-input"><i class="fa-solid fa-stopwatch"></i> 自訂 BPM</label>
+                        <input type="number" id="custom-bpm-input" min="70" max="180" value="124">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 體感攝影機與靈敏度控制卡片 -->
+            <div class="panel-card">
+                <div class="panel-header">
+                    <h2><i class="fa-solid fa-sliders"></i> 體感偵測設定</h2>
+                    <span id="camera-status-pill" class="status-pill status-off">
+                        <i class="fa-solid fa-video-slash"></i> 未開啟
+                    </span>
+                </div>
+
+                <div id="camera-alert" class="camera-alert hidden" role="status">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                    <span id="camera-alert-text"></span>
+                </div>
+
+                <div class="setting-group">
+                    <div class="setting-label-row">
+                        <label for="sensitivity-slider">
+                            <i class="fa-solid fa-bolt-lightning"></i> 體感靈敏度
+                        </label>
+                        <span id="sensitivity-value" class="setting-badge">64%</span>
+                    </div>
+                    <input type="range" id="sensitivity-slider" class="neon-slider" min="15" max="95" value="64">
+                    <p class="setting-hint">數值越高，輕微揮手即可觸發；若背景光影容易誤判可適度調低。</p>
+                </div>
+
+                <div class="setting-group">
+                    <div class="setting-label-row">
+                        <label for="speed-slider">
+                            <i class="fa-solid fa-forward-fast"></i> 音符流速
+                        </label>
+                        <span id="speed-value" class="setting-badge">1.0x</span>
+                    </div>
+                    <input type="range" id="speed-slider" class="neon-slider" min="0.7" max="1.6" step="0.1" value="1.0">
+                </div>
+
+                <div class="toggle-grid">
+                    <label class="toggle-chip">
+                        <input type="checkbox" id="toggle-mirror" checked>
+                        <span class="chip-body">
+                            <i class="fa-solid fa-left-right"></i>
+                            <span>鏡像翻轉</span>
+                        </span>
+                    </label>
+                    <label class="toggle-chip">
+                        <input type="checkbox" id="toggle-zone-layout" checked>
+                        <span class="chip-body">
+                            <i class="fa-solid fa-border-all"></i>
+                            <span>四肢方位</span>
+                        </span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- 即時統計與個人最高分 -->
+            <div class="panel-card stats-card">
+                <div class="panel-header">
+                    <h2><i class="fa-solid fa-chart-simple"></i> 本局判定統計</h2>
+                    <span class="best-score-tag">
+                        <i class="fa-solid fa-crown"></i>
+                        最高：<strong id="best-score-value">0</strong>
+                    </span>
+                </div>
+                <div class="judge-stats-grid">
+                    <div class="stat-pill stat-perfect">
+                        <span class="stat-name"><i class="fa-solid fa-star"></i> PERFECT</span>
+                        <strong id="stat-perfect">0</strong>
+                    </div>
+                    <div class="stat-pill stat-great">
+                        <span class="stat-name"><i class="fa-solid fa-thumbs-up"></i> GREAT</span>
+                        <strong id="stat-great">0</strong>
+                    </div>
+                    <div class="stat-pill stat-good">
+                        <span class="stat-name"><i class="fa-solid fa-check"></i> GOOD</span>
+                        <strong id="stat-good">0</strong>
+                    </div>
+                    <div class="stat-pill stat-miss">
+                        <span class="stat-name"><i class="fa-solid fa-xmark"></i> MISS</span>
+                        <strong id="stat-miss">0</strong>
+                    </div>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <!-- 頁尾：FB 粉絲專頁連結置於 Copyright 正上方 -->
+    <footer class="site-footer">
+        <div class="footer-social">
+            <a
+                href="https://www.facebook.com/happyliyuchilltiger/"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="fb-fanpage-link"
+                aria-label="前往快樂鯉魚秋老虎 Facebook 粉絲專頁"
+            >
+                <i class="fa-brands fa-facebook"></i>
+                <span>快樂鯉魚秋老虎</span>
+                <i class="fa-solid fa-arrow-up-right-from-square fb-external-icon"></i>
+            </a>
+        </div>
+        <p class="footer-copyright">Copyright © Liyuchiutiger Gongminshen</p>
+    </footer>
+
+    <!-- 左下角可自由拖曳吉祥物（懸停霓虹彩色發光並抖動） -->
+    <div
+        id="mascot-widget"
+        class="mascot-widget"
+        role="button"
+        tabindex="0"
+        aria-label="LiyuChillGuy 吉祥物，按住即可拖曳到頁面任何位置，雙擊可回到左下角"
+        title="按住拖曳移動位置 · 雙擊返回左下角"
+    >
+        <div class="mascot-tooltip" aria-hidden="true">
+            <i class="fa-solid fa-up-down-left-right"></i>
+            <span>可拖曳移動</span>
+        </div>
+        <img
+            src="image/LiyuChillGuy.svg"
+            alt="LiyuChillGuy 吉祥物"
+            class="mascot-image"
+            draggable="false"
+        >
+    </div>
+
+    <!-- 結算視窗 Modal -->
+    <div id="result-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="result-title">
+        <div class="modal-card result-card">
+            <button type="button" class="modal-close" id="btn-close-result" aria-label="關閉結算視窗">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+            <div class="result-rank-wrap">
+                <span class="result-crown"><i class="fa-solid fa-award"></i></span>
+                <div id="result-rank" class="result-rank">S</div>
+            </div>
+            <h2 id="result-title" class="modal-title">熱舞演出完成！</h2>
+            <p id="result-song-subtitle" class="modal-subtitle">Neon Pulse · 110 BPM</p>
+
+            <div class="result-summary-grid">
+                <div class="summary-item">
+                    <span><i class="fa-solid fa-trophy"></i> 總分</span>
+                    <strong id="res-score">0</strong>
+                </div>
+                <div class="summary-item">
+                    <span><i class="fa-solid fa-fire"></i> 最高連擊</span>
+                    <strong id="res-max-combo">0</strong>
+                </div>
+                <div class="summary-item">
+                    <span><i class="fa-solid fa-bullseye"></i> 準確度</span>
+                    <strong id="res-accuracy">0%</strong>
+                </div>
+                <div class="summary-item">
+                    <span><i class="fa-solid fa-bolt"></i> 舞力評價</span>
+                    <strong id="res-comment">節奏大師</strong>
+                </div>
+            </div>
+
+            <div class="result-breakdown">
+                <span class="bd-perfect"><i class="fa-solid fa-star"></i> PERFECT: <b id="res-perfect">0</b></span>
+                <span class="bd-great"><i class="fa-solid fa-thumbs-up"></i> GREAT: <b id="res-great">0</b></span>
+                <span class="bd-good"><i class="fa-solid fa-check"></i> GOOD: <b id="res-good">0</b></span>
+                <span class="bd-miss"><i class="fa-solid fa-xmark"></i> MISS: <b id="res-miss">0</b></span>
+            </div>
+
+            <div class="modal-actions">
+                <button type="button" id="btn-play-again" class="primary-glow-btn">
+                    <i class="fa-solid fa-rotate-right"></i>
+                    <span>再跳一次</span>
+                </button>
+                <button type="button" id="btn-next-song" class="secondary-glow-btn">
+                    <i class="fa-solid fa-forward-step"></i>
+                    <span>挑戰下一首</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 玩法說明視窗 Modal -->
+    <div id="help-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+        <div class="modal-card help-card">
+            <button type="button" class="modal-close" id="btn-close-help" aria-label="關閉說明視窗">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+            <h2 id="help-title" class="modal-title">
+                <i class="fa-solid fa-gamepad"></i> 3D 帶跳與手舞足蹈指南
+            </h2>
+            <ul class="help-list">
+                <li>
+                    <i class="fa-solid fa-cube"></i>
+                    <div>
+                        <strong>3D 小人舞蹈教練</strong>
+                        <p>點選左側 6 大招式或「連跳教學一遍」，3D 霓虹小人會即時示範並附上口訣！支援「慢速 0.6x」拆解學習、滑鼠拖曳旋轉與 360° 環繞觀察。開跳時 3D 小人會提前領舞帶你跳！</p>
+                    </div>
+                </li>
+                <li>
+                    <i class="fa-solid fa-child-reaching"></i>
+                    <div>
+                        <strong>全身手舞足蹈體感模式</strong>
+                        <p>開啟鏡頭後，四個感應熱區分別對應左上「左手高舉」、左下「左滑舞步」、右下「右滑舞步」、右上「右手高舉」。雙手齊舉觸發「雙手舉高」，副歌狂熱時刻更可放開全身狂舞暴衝分數！</p>
+                    </div>
+                </li>
+                <li>
+                    <i class="fa-solid fa-keyboard"></i>
+                    <div>
+                        <strong>鍵盤與觸控隨時暢玩</strong>
+                        <p>無鏡頭時一樣超好玩！使用 <code>D</code> <code>F</code> <code>J</code> <code>K</code>（或方向鍵）搭配 <code>Space</code> 觸發雙手舉高大招，手機與平板則可直接點擊四個發光箭頭與雙手舉高鍵。</p>
+                    </div>
+                </li>
+                <li>
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    <div>
+                        <strong>左下角吉祥物互動</strong>
+                        <p>滑鼠懸停在左下角吉祥物上會觸發霓虹彩色發光與抖動效果，按住可自由拖曳至畫面任何位置，雙擊可回到左下角。</p>
+                    </div>
+                </li>
+            </ul>
+            <div class="modal-actions">
+                <button type="button" id="btn-help-ok" class="primary-glow-btn">
+                    <i class="fa-solid fa-check"></i>
+                    <span>立刻開跳！</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Three.js（驅動 3D 霓虹舞者小人教練） -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+
+    <!-- 模組腳本 -->
+    <script src="js/audio-engine.js"></script>
+    <script src="js/motion-detector.js"></script>
+    <script src="js/dance-coach-3d.js"></script>
+    <script src="js/mascot.js"></script>
+    <script src="js/game.js"></script>
+</body>
+</html>
