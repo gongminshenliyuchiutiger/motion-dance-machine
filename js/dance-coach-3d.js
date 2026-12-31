@@ -63,17 +63,47 @@
             id: 'handsUp',
             name: '雙手舉高狂歡跳！',
             shortName: '雙手舉高',
-            cue: '雙手同時高舉過頭比出大大的 Y 字，原地跳起來全場歡呼！',
+            cue: '雙手同時高舉過頭比出大大的 Y 字，拍擊正上方發光大靶點！',
             icon: 'fa-hands-clapping',
             color: 0xd946ef,
             hex: '#d946ef',
             targetZones: [0, 3]
         },
+        midLeft: {
+            id: 'midLeft',
+            name: '左側平揮伸展',
+            shortName: '左側揮手',
+            cue: '左手往畫面正左側大方平伸揮動，碰到左側閃亮圓圈！',
+            icon: 'fa-hand-point-left',
+            color: 0x38bdf8,
+            hex: '#38bdf8',
+            targetZones: [0, 1]
+        },
+        midRight: {
+            id: 'midRight',
+            name: '右側平揮伸展',
+            shortName: '右側揮手',
+            cue: '右手往畫面正右側大方平伸揮動，碰到右側閃亮圓圈！',
+            icon: 'fa-hand-point-right',
+            color: 0xfb923c,
+            hex: '#fb923c',
+            targetZones: [2, 3]
+        },
+        crouch: {
+            id: 'crouch',
+            name: '蹲低踩點蓄力！',
+            shortName: '蹲下踩點',
+            cue: '雙膝微蹲降低重心，雙手往下拍向正下方發光目標！',
+            icon: 'fa-arrows-down-to-line',
+            color: 0x2dd4bf,
+            hex: '#2dd4bf',
+            targetZones: [1, 2]
+        },
         freestyle: {
             id: 'freestyle',
             name: '全身手舞足蹈狂熱！',
             shortName: '手舞足蹈',
-            cue: '放開跳！雙手大幅左右揮動、扭腰擺臀、開合跳狂刷高分！',
+            cue: '放開跳！哪裡亮就拍哪裡，雙手揮舞扭腰狂刷超高分！',
             icon: 'fa-fire-flame-curved',
             color: 0xff5e7e,
             hex: '#ff5e7e',
@@ -229,6 +259,63 @@
                 p.rShinX = 0.38 * bounce;
                 break;
 
+            case 'midLeft':
+                // 鏡像左側平揮伸展：畫面左側手臂（角色 rArm）水平大方伸出揮動
+                p.rootY = bounce * 0.09;
+                p.rootX = -0.24;
+                p.hipsRotZ = 0.1;
+                p.torsoRotZ = -0.12;
+                p.torsoRotY = 0.22;
+                p.headRotY = -0.16;
+                p.rArmZ = -1.62 + waveFast * 0.22;
+                p.rArmX = -0.12;
+                p.rForeX = -0.18;
+                p.lArmZ = 0.65;
+                p.lArmX = 0.1;
+                p.lForeX = -1.15;
+                p.rThighZ = -0.22;
+                p.rThighX = -0.18 * bounce;
+                p.rShinX = 0.35 * bounce;
+                break;
+
+            case 'midRight':
+                // 鏡像右側平揮伸展：畫面右側手臂（角色 lArm）水平大方伸出揮動
+                p.rootY = bounce * 0.09;
+                p.rootX = 0.24;
+                p.hipsRotZ = -0.1;
+                p.torsoRotZ = 0.12;
+                p.torsoRotY = -0.22;
+                p.headRotY = 0.16;
+                p.lArmZ = 1.62 - waveFast * 0.22;
+                p.lArmX = -0.12;
+                p.lForeX = -0.18;
+                p.rArmZ = -0.65;
+                p.rArmX = 0.1;
+                p.rForeX = -1.15;
+                p.lThighZ = 0.22;
+                p.lThighX = -0.18 * bounce;
+                p.lShinX = 0.35 * bounce;
+                break;
+
+            case 'crouch':
+                // 蹲低蓄力踩點
+                p.rootY = -0.34 + bounce * 0.08;
+                p.torsoRotX = 0.32;
+                p.headRotX = -0.24;
+                p.lArmZ = 0.55;
+                p.lArmX = -0.95;
+                p.lForeX = -0.35;
+                p.rArmZ = -0.55;
+                p.rArmX = -0.95;
+                p.rForeX = -0.35;
+                p.lThighX = -0.78;
+                p.lThighZ = 0.22;
+                p.lShinX = 1.12;
+                p.rThighX = -0.78;
+                p.rThighZ = -0.22;
+                p.rShinX = 1.12;
+                break;
+
             case 'freestyle':
                 // 全身手舞足蹈狂熱連舞：左右輪流甩手、扭腰、開合大跳！
                 p.rootY = 0.04 + bounce * 0.26;
@@ -320,11 +407,17 @@
             this._startLoop();
         }
 
-        /** 使用 ResizeObserver 即時感應響應式斷點切換與容器縮放，確保 3D 比例永不變形 */
+        /** 使用 ResizeObserver 即時感應響應式斷點切換與容器縮放，確保 3D 比例永不變形且無回饋迴圈 */
         _observeContainerResize() {
+            this._lastObservedW = 0;
+            this._lastObservedH = 0;
+            this._resizeRaf = null;
             if (typeof ResizeObserver !== 'undefined' && this.container) {
                 this.resizeObserver = new ResizeObserver(() => {
-                    this.resize();
+                    if (this._resizeRaf) cancelAnimationFrame(this._resizeRaf);
+                    this._resizeRaf = requestAnimationFrame(() => {
+                        this.resize();
+                    });
                 });
                 this.resizeObserver.observe(this.container);
             }
@@ -426,7 +519,7 @@
             this.innerRing.position.y = 0.015;
             stageGroup.add(this.innerRing);
 
-            // 浮動 3D 節拍小光球（環繞舞台氣氛）
+            // 浮動 3D 節拍小光球（環繞舞臺氣氛）
             this.orbitOrbs = [];
             const orbColors = [0xff2e93, 0x00f0ff, 0x39ff14, 0xffbe0b];
             for (let i = 0; i < 8; i++) {
@@ -738,6 +831,12 @@
             const width = Math.max(140, Math.floor(this.container.clientWidth));
             const height = Math.max(150, Math.floor(this.container.clientHeight));
 
+            if (Math.abs(width - (this._lastObservedW || 0)) <= 1 && Math.abs(height - (this._lastObservedH || 0)) <= 1) {
+                return;
+            }
+            this._lastObservedW = width;
+            this._lastObservedH = height;
+
             if (this.useWebGL && this.renderer && this.camera) {
                 this.camera.aspect = width / height;
                 this.camera.updateProjectionMatrix();
@@ -819,7 +918,7 @@
                 r.rightLeg.thigh.rotation.z = cur.rThighZ;
                 r.rightLeg.shin.rotation.x = cur.rShinX;
 
-                // 舞台光環與浮動 3D 光球律動
+                // 舞臺光環與浮動 3D 光球律動
                 const ringPulse = 1 + Math.sin(this.phase * Math.PI * 2) * 0.045 + this.celebratePulse * 0.08;
                 this.stageRing.scale.set(ringPulse, ringPulse, 1);
                 this.innerRing.rotation.z = timeSec * 1.4;

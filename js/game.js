@@ -1,50 +1,44 @@
 /**
- * Motion Dance Machine — 主遊戲與 3D 領舞教學控制引擎
- * 整合 Three.js 3D 霓虹小人舞蹈教練、全身手舞足蹈體感偵測、
- * 雙手舉高大招、自由狂熱舞動時刻、粒子頻譜視覺與結算紀錄。
+ * Motion Dance Machine — 打地鼠式直觀體感跳舞機主控制引擎
+ * 哪裡亮起霓虹圓圈，手腳或身體就直接放過去揮動拍擊！
+ * 完全無須記憶鍵盤按鍵，並與 Three.js 3D 小人舞蹈教練 100% 鏡像同步領舞。
  */
 (function () {
     'use strict';
 
-    const LANE_ICONS = [
-        'fa-arrow-left',
-        'fa-arrow-down',
-        'fa-arrow-up',
-        'fa-arrow-right'
-    ];
+    const BEST_SCORE_STORAGE_KEY = 'motion_dance_machine_best_scores_v2';
 
-    const LANE_COLORS = ['#ff2e93', '#00f0ff', '#39ff14', '#ffbe0b'];
-
-    // 鍵盤對應軌道（支援標準音遊 D F J K 以及四方向鍵）
-    const KEY_TO_LANE = {
-        KeyD: 0,
-        ArrowLeft: 0,
-        KeyF: 1,
-        ArrowDown: 1,
-        KeyJ: 2,
-        ArrowUp: 2,
-        KeyK: 3,
-        ArrowRight: 3
+    // 9 方位教學招式對應預覽靶點位置（讓點選 3D 教練時，右側舞臺同步亮起直觀目標圓圈）
+    const MOVE_PREVIEW_PADS = {
+        leftHigh:  ['topLeft'],
+        handsUp:   ['topCenter'],
+        rightHigh: ['topRight'],
+        midLeft:   ['midLeft'],
+        midRight:  ['midRight'],
+        leftLow:   ['bottomLeft'],
+        crouch:    ['bottomCenter'],
+        rightLow:  ['bottomRight'],
+        freestyle: ['topLeft', 'topRight', 'bottomLeft', 'bottomRight']
     };
-
-    const BEST_SCORE_STORAGE_KEY = 'motion_dance_machine_best_scores_v1';
 
     class MotionDanceGame {
         constructor() {
             this.audio = new window.MotionDanceAudio();
+            this.spatialPads = this.audio.getSpatialPads();
             this.tracks = this.audio.getBuiltinTracks().slice();
             this.selectedTrackIndex = 0;
             this.currentTrack = this.tracks[0];
 
             // 遊戲運行狀態：'idle' | 'countdown' | 'playing' | 'paused' | 'finished'
             this.state = 'idle';
-            this.direction = 'down';
-            this.speedMultiplier = 1.0;
+            this.speedMultiplier = 1.0; // 反應時間寬容倍率（越大節奏越緊湊，越小越寬鬆）
+            this.showHeatOverlay = true;
 
-            this.notes = [];
+            this.targets = [];
             this.freestyleSections = [];
             this.isInFreestyle = false;
-            this.activeNoteElements = new Map();
+            this.activeTargetElements = new Map();
+            this.previewElements = [];
 
             this.score = 0;
             this.combo = 0;
@@ -54,17 +48,15 @@
             this.stats = { perfect: 0, great: 0, good: 0, miss: 0 };
             this.bestScores = this._loadBestScores();
 
-            // 教學模式追蹤
+            // 教學狀態
             this.selectedTutorialMove = null;
             this.lastLeadMoveId = 'idle';
             this.coachFeedbackTimer = null;
 
-            // 粒子特效與計時器
+            // 特效與計時器
             this.particles = [];
             this.countdownTimers = [];
             this.judgeAnimTimer = null;
-            this.laneFlashTimers = [null, null, null, null];
-            this.zoneFlashTimers = [null, null, null, null];
 
             this._cacheDom();
             this.mascot = new window.MotionDanceMascot(this.dom.mascotWidget);
@@ -75,13 +67,56 @@
                 onMoveChange: (move) => this._renderCoachCue(move)
             });
 
-            // 初始化全身手舞足蹈體感偵測器
+            // 初始化打地鼠式任意圓區體感偵測引擎
             this.detector = new window.MotionDanceDetector({
                 video: this.dom.cameraVideo,
-                onLaneTrigger: (lane) => this._handleLaneInput(lane, 'motion'),
                 onBodyGroove: (energy) => this._handleBodyGroove(energy),
-                onEnergyUpdate: (energies, bodyEnergy) => this._updateZoneMeters(energies, bodyEnergy)
+                onEnergyUpdate: (bodyEnergy) => this._updateBodyActivity(bodyEnergy)
             });
+
+            // 初始化舞臺合成拍照與錄影模組
+            this.mediaStudio = new window.MotionDanceMediaStudio({
+                stageEl: this.dom.stage,
+                cameraCanvas: this.dom.cameraCanvas,
+                fxCanvas: this.dom.fxCanvas,
+                getHudState: () => ({
+                    score: this.score,
+                    combo: this.combo,
+                    songName: this.currentTrack ? this.currentTrack.name : ''
+                }),
+                getTargetsSnapshot: () => this._getTargetsSnapshot(),
+                onMediaAdded: (item, allItems) => {
+                    this._updateGalleryBadge(allItems.length);
+                    this._renderGallery();
+                    if (item.type === 'video') {
+                        this._showToast('影片已錄好！已存進「精彩相簿」', 'fa-film');
+                    }
+                },
+                onRecordStateChange: (isRec, durText) => this._updateRecordingUI(isRec, durText)
+            });
+            this.toastTimer = null;
+
+            // 初始化 YouTube 搜尋與官方 IFrame 播放器
+            this.ytEngine = new window.MotionDanceYouTube({
+                containerId: 'yt-player-mount',
+                onReady: () => {
+                    const dur = this.ytEngine.getDuration();
+                    const ytTrack = this.tracks.find((t) => t.isYouTube);
+                    if (ytTrack && dur > 15) {
+                        ytTrack.duration = Math.min(dur, 240);
+                    }
+                },
+                onStateChange: (ytState) => {
+                    // YT 影片自然播畢 (state === 0) 時結束結算
+                    if (ytState === 0 && this.state === 'playing' && this.currentTrack.isYouTube) {
+                        this._finishGame();
+                    }
+                },
+                onError: () => {
+                    this._showToast('此 YouTube 影片無法內嵌播放，請換另一首試試！', 'fa-triangle-exclamation');
+                }
+            });
+            this._renderYtQuickPicks();
 
             this._renderTrackList();
             this._selectTrack(0);
@@ -97,6 +132,7 @@
                 cameraVideo: $('camera-video'),
                 cameraCanvas: $('camera-canvas'),
                 fxCanvas: $('fx-canvas'),
+                targetsLayer: $('spatial-targets-layer'),
                 freestyleBanner: $('freestyle-banner'),
                 stageOverlay: $('stage-overlay'),
                 overlayReady: $('overlay-ready'),
@@ -126,6 +162,7 @@
                 coachMoveCue: $('coach-move-cue'),
                 btnCoachSlow: $('btn-coach-slow'),
                 btnCoachOrbit: $('btn-coach-orbit'),
+                btnCoachCollapse: $('btn-coach-collapse'),
                 btnCoachDemo: $('btn-coach-demo'),
                 coachDemoLabel: $('coach-demo-label'),
                 moveChips: Array.from(document.querySelectorAll('.move-chip')),
@@ -135,20 +172,60 @@
                 stageComboNum: $('stage-combo-num'),
 
                 btnCameraToggle: $('btn-camera-toggle'),
+                btnSnapPhoto: $('btn-snap-photo'),
+                btnRecordToggle: $('btn-record-toggle'),
+                recordBtnLabel: $('record-btn-label'),
+                btnOpenGallery: $('btn-open-gallery'),
+                btnOpenDrawer: $('btn-open-drawer'),
+                btnCloseDrawer: $('btn-close-drawer'),
+                studioDrawer: $('studio-drawer'),
+                drawerTabs: Array.from(document.querySelectorAll('.drawer-tab')),
+                drawerPanes: Array.from(document.querySelectorAll('.drawer-pane')),
+                galleryCountBadge: $('gallery-count-badge'),
                 btnOverlayCamera: $('btn-overlay-camera'),
                 btnSoundToggle: $('btn-sound-toggle'),
                 btnHelp: $('btn-help'),
                 btnStartGame: $('btn-start-game'),
                 btnResumeGame: $('btn-resume-game'),
                 btnRestartFromPause: $('btn-restart-from-pause'),
-                btnHandsUp: $('btn-hands-up'),
                 btnPauseToggle: $('btn-pause-toggle'),
                 btnRestart: $('btn-restart'),
                 btnStop: $('btn-stop'),
-                btnDirectionToggle: $('btn-direction-toggle'),
-                directionLabel: $('direction-label'),
+                btnGuideToggle: $('btn-guide-toggle'),
+
+                shutterFlash: $('shutter-flash'),
+                toastBanner: $('toast-banner'),
+                toastIcon: $('toast-icon'),
+                toastText: $('toast-text'),
+                recIndicator: $('rec-indicator'),
+                recTimerText: $('rec-timer-text'),
+
+                galleryModal: $('gallery-modal'),
+                btnCloseGallery: $('btn-close-gallery'),
+                btnClearGallery: $('btn-clear-gallery'),
+                btnGallerySnap: $('btn-gallery-snap'),
+                btnGalleryCloseOk: $('btn-gallery-close-ok'),
+                btnResultGallery: $('btn-result-gallery'),
+                toggleWmFb: $('toggle-wm-fb'),
+                toggleWmCopyright: $('toggle-wm-copyright'),
+                galleryEmpty: $('gallery-empty'),
+                galleryGrid: $('gallery-grid'),
 
                 trackList: $('track-list'),
+                ytSearchForm: $('yt-search-form'),
+                ytSearchInput: $('yt-search-input'),
+                btnYtSearch: $('btn-yt-search'),
+                ytStatusTag: $('yt-status-tag'),
+                ytQuickPicks: $('yt-quick-picks'),
+                ytResultsList: $('yt-results-list'),
+                ytExternalSearchLink: $('yt-external-search-link'),
+                ytPlayerWrap: $('yt-player-wrap'),
+
+                bpmSyncSlider: $('bpm-sync-slider'),
+                bpmSyncValue: $('bpm-sync-value'),
+                btnTapTempo: $('btn-tap-tempo'),
+                tapTempoLabel: $('tap-tempo-label'),
+
                 customAudioInput: $('custom-audio-input'),
                 customAudioText: $('custom-audio-text'),
                 customBpmRow: $('custom-bpm-row'),
@@ -162,7 +239,7 @@
                 speedSlider: $('speed-slider'),
                 speedValue: $('speed-value'),
                 toggleMirror: $('toggle-mirror'),
-                toggleZoneLayout: $('toggle-zone-layout'),
+                toggleHeat: $('toggle-heat'),
 
                 bestScoreValue: $('best-score-value'),
                 statPerfect: $('stat-perfect'),
@@ -189,13 +266,7 @@
                 btnCloseHelp: $('btn-close-help'),
                 btnHelpOk: $('btn-help-ok'),
 
-                mascotWidget: $('mascot-widget'),
-
-                laneNotes: [0, 1, 2, 3].map((i) => $('lane-notes-' + i)),
-                lanes: Array.from(document.querySelectorAll('.lane')),
-                receptors: Array.from(document.querySelectorAll('.receptor')),
-                motionZones: Array.from(document.querySelectorAll('.motion-zone')),
-                zoneFills: [0, 1, 2, 3].map((i) => $('zone-fill-' + i))
+                mascotWidget: $('mascot-widget')
             };
 
             this.cameraCtx = this.dom.cameraCanvas.getContext('2d');
@@ -203,22 +274,104 @@
         }
 
         _bindEvents() {
-            // 攝影機開關
             const handleCameraClick = () => this.toggleCamera();
             this.dom.btnCameraToggle.addEventListener('click', handleCameraClick);
             this.dom.btnOverlayCamera.addEventListener('click', handleCameraClick);
 
-            // 音效靜音開關
+            // 音效靜音開關（精簡圖示鈕，同步控制 Web Audio 與 YouTube）
             this.dom.btnSoundToggle.addEventListener('click', () => {
                 const nextMuted = !this.audio.muted;
                 this.audio.setMuted(nextMuted);
+                if (this.ytEngine) this.ytEngine.setMuted(nextMuted);
                 this.dom.btnSoundToggle.setAttribute('aria-pressed', String(!nextMuted));
                 this.dom.btnSoundToggle.innerHTML = nextMuted
-                    ? '<i class="fa-solid fa-volume-xmark"></i><span class="btn-label">已靜音</span>'
-                    : '<i class="fa-solid fa-volume-high"></i><span class="btn-label">音效</span>';
+                    ? '<i class="fa-solid fa-volume-xmark"></i>'
+                    : '<i class="fa-solid fa-volume-high"></i>';
             });
 
-            // 3D 小人教練控制：慢速教學 / 360° 環繞 / 6 大招點學 / 連跳示範
+            // 拍照、錄影與留念相簿快捷控制
+            const handleSnap = () => this.snapPhoto();
+            const handleRecord = () => this.toggleRecording();
+            const handleOpenGallery = () => this.openGallery();
+
+            this.dom.btnSnapPhoto.addEventListener('click', handleSnap);
+            this.dom.btnGallerySnap.addEventListener('click', handleSnap);
+
+            this.dom.btnRecordToggle.addEventListener('click', handleRecord);
+
+            // 右側滑出式全息控制抽屜開關與三頁籤切換
+            const toggleDrawer = (forceOpen) => {
+                if (!this.dom.studioDrawer) return;
+                const willOpen = typeof forceOpen === 'boolean'
+                    ? forceOpen
+                    : !this.dom.studioDrawer.classList.contains('is-open');
+                this.dom.studioDrawer.classList.toggle('is-open', willOpen);
+                this.dom.studioDrawer.setAttribute('aria-hidden', String(!willOpen));
+                if (this.dom.btnOpenDrawer) {
+                    this.dom.btnOpenDrawer.setAttribute('aria-expanded', String(willOpen));
+                    this.dom.btnOpenDrawer.classList.toggle('active', willOpen);
+                }
+            };
+            if (this.dom.btnOpenDrawer) {
+                this.dom.btnOpenDrawer.addEventListener('click', () => toggleDrawer());
+            }
+            if (this.dom.btnCloseDrawer) {
+                this.dom.btnCloseDrawer.addEventListener('click', () => toggleDrawer(false));
+            }
+            this.dom.drawerTabs.forEach((tab) => {
+                tab.addEventListener('click', () => {
+                    const target = tab.dataset.drawerTab;
+                    this.dom.drawerTabs.forEach((t) => {
+                        const active = t.dataset.drawerTab === target;
+                        t.classList.toggle('active', active);
+                        t.setAttribute('aria-selected', String(active));
+                    });
+                    this.dom.drawerPanes.forEach((pane) => {
+                        pane.classList.toggle('active', pane.dataset.drawerPane === target);
+                    });
+                });
+            });
+            window.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && this.dom.studioDrawer && this.dom.studioDrawer.classList.contains('is-open')) {
+                    toggleDrawer(false);
+                }
+            });
+
+            this.dom.btnOpenGallery.addEventListener('click', handleOpenGallery);
+            this.dom.btnResultGallery.addEventListener('click', () => {
+                this.dom.resultModal.classList.add('hidden');
+                this.openGallery();
+            });
+            this.dom.btnCloseGallery.addEventListener('click', () => this.dom.galleryModal.classList.add('hidden'));
+            this.dom.btnGalleryCloseOk.addEventListener('click', () => this.dom.galleryModal.classList.add('hidden'));
+            this.dom.btnClearGallery.addEventListener('click', () => {
+                this.mediaStudio.clearAll();
+                this._updateGalleryBadge(0);
+                this._renderGallery();
+                this._showToast('已清空留念相簿', 'fa-trash-can');
+            });
+
+            // 獨立切換照片／影片是否顯示 FB 粉絲專頁與 Copyright 浮水印
+            if (this.dom.toggleWmFb) {
+                this.dom.toggleWmFb.addEventListener('change', (e) => {
+                    this.mediaStudio.setWatermarkOptions({ showFb: e.target.checked });
+                    this._showToast(
+                        e.target.checked ? '照片／影片將顯示 FB「快樂鯉魚秋老虎」' : '照片／影片已隱藏 FB 浮水印',
+                        'fa-brands fa-facebook'
+                    );
+                });
+            }
+            if (this.dom.toggleWmCopyright) {
+                this.dom.toggleWmCopyright.addEventListener('change', (e) => {
+                    this.mediaStudio.setWatermarkOptions({ showCopyright: e.target.checked });
+                    this._showToast(
+                        e.target.checked ? '照片／影片將顯示 Copyright 版權宣告' : '照片／影片已隱藏 Copyright 版權宣告',
+                        'fa-copyright'
+                    );
+                });
+            }
+
+            // 3D 小人教練控制：慢速教學 / 360° 環繞 / 9 方位招式點學 / 連跳示範
             this.dom.btnCoachSlow.addEventListener('click', () => {
                 const isSlow = this.dom.btnCoachSlow.classList.toggle('active');
                 this.dom.btnCoachSlow.setAttribute('aria-pressed', String(isSlow));
@@ -234,16 +387,27 @@
                 this.coach.setOrbitMode(isOrbit);
             });
 
+            // 一鍵收合／展開 3D 教練招式面板，釋放全螢幕舞臺！
+            if (this.dom.btnCoachCollapse) {
+                this.dom.btnCoachCollapse.addEventListener('click', () => {
+                    const collapsed = this.dom.coachPanel.classList.toggle('is-compact');
+                    this.dom.btnCoachCollapse.setAttribute('aria-pressed', String(collapsed));
+                    this.dom.btnCoachCollapse.innerHTML = collapsed
+                        ? '<i class="fa-solid fa-expand"></i>'
+                        : '<i class="fa-solid fa-compress"></i>';
+                    setTimeout(() => this.coach.resize(), 180);
+                });
+            }
+
             this.dom.moveChips.forEach((chip) => {
                 chip.addEventListener('click', () => {
                     const moveId = chip.dataset.move;
                     this._stopCoachDemoUI();
                     this.selectedTutorialMove = moveId;
                     this.coach.setMove(moveId);
-                    this._highlightTutorialTargets(moveId);
                     if (this.state !== 'playing') {
-                        this.dom.stage.classList.add('tutorial-preview-zones');
-                        this._setCoachStatusTag('示範教學中', false);
+                        this._setCoachStatusTag('示範位置中', false);
+                        this._showPreviewTargets(moveId);
                     }
                 });
             });
@@ -252,27 +416,21 @@
                 if (this.coach.isAutoDemoRunning()) {
                     this._stopCoachDemoUI();
                     this.coach.setMove('idle');
-                    this._highlightTutorialTargets('idle');
-                    this.dom.stage.classList.remove('tutorial-preview-zones');
+                    this._clearPreviewTargets();
                 } else {
                     if (this.state === 'playing') this.pauseGame();
                     this.coach.startAutoDemo();
                     this.dom.btnCoachDemo.classList.add('running');
                     this.dom.btnCoachDemo.setAttribute('aria-pressed', 'true');
                     this.dom.coachDemoLabel.textContent = '停止 3D 教練連跳教學';
-                    this.dom.stage.classList.add('tutorial-preview-zones');
                     this._setCoachStatusTag('連續示範中', false);
                 }
             });
 
-            // 開始 / 暫停 / 繼續 / 重玩 / 結束 / 雙手舉高大招按鈕
+            // 開始 / 暫停 / 繼續 / 重玩 / 結束 / 站位虛線提示切換
             this.dom.btnStartGame.addEventListener('click', () => this.startGame());
             this.dom.btnResumeGame.addEventListener('click', () => this.resumeGame());
             this.dom.btnRestartFromPause.addEventListener('click', () => this.startGame());
-            this.dom.btnHandsUp.addEventListener('pointerdown', (e) => {
-                e.preventDefault();
-                this._triggerHandsUpAction('touch');
-            });
             this.dom.btnPauseToggle.addEventListener('click', () => {
                 if (this.state === 'playing') this.pauseGame();
                 else if (this.state === 'paused') this.resumeGame();
@@ -280,37 +438,70 @@
             this.dom.btnRestart.addEventListener('click', () => this.startGame());
             this.dom.btnStop.addEventListener('click', () => this.stopGame());
 
-            // 切換下落 / 上升方向
-            this.dom.btnDirectionToggle.addEventListener('click', () => {
-                this.direction = this.direction === 'down' ? 'up' : 'down';
-                this.dom.stage.classList.toggle('direction-down', this.direction === 'down');
-                this.dom.stage.classList.toggle('direction-up', this.direction === 'up');
-                this.detector.setDirection(this.direction);
-                this.dom.directionLabel.textContent = this.direction === 'down' ? '下落模式' : '上升模式';
+            this.dom.btnGuideToggle.addEventListener('click', () => {
+                const hiding = this.dom.stage.classList.toggle('hide-guide');
+                this.dom.btnGuideToggle.setAttribute('aria-pressed', String(!hiding));
             });
 
-            // 體感靈敏度滑桿
+            // YouTube 搜尋表單（支援直接貼網址或輸入關鍵字搜尋）
+            if (this.dom.ytSearchForm) {
+                this.dom.ytSearchForm.addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    this._handleYtSearchOrUrl(this.dom.ytSearchInput.value);
+                });
+            }
+
+            // 節拍速度 (BPM) 動態填色滑桿
+            if (this.dom.bpmSyncSlider) {
+                this._updateSliderFill(this.dom.bpmSyncSlider);
+                this.dom.bpmSyncSlider.addEventListener('input', (e) => {
+                    const bpm = Number(e.target.value);
+                    this._applyLiveBpm(bpm, false);
+                });
+            }
+
+            // 跟拍測速（Tap Tempo）：跟著音樂連點自動抓準 BPM
+            if (this.dom.btnTapTempo) {
+                this.dom.btnTapTempo.addEventListener('pointerdown', (e) => {
+                    e.preventDefault();
+                    const detected = this.ytEngine.tapTempo();
+                    this.dom.btnTapTempo.classList.remove('tap-pulse');
+                    void this.dom.btnTapTempo.offsetWidth;
+                    this.dom.btnTapTempo.classList.add('tap-pulse');
+
+                    if (detected) {
+                        this._applyLiveBpm(detected, true);
+                        this.dom.tapTempoLabel.textContent = `已對齊 ${detected} BPM（可再點微調）`;
+                    } else {
+                        this.dom.tapTempoLabel.textContent = '再點 2~3 下抓節拍！';
+                    }
+                });
+            }
+
+            // 體感靈敏度滑桿（即時動態填色）
+            this._updateSliderFill(this.dom.sensitivitySlider);
             this.dom.sensitivitySlider.addEventListener('input', (e) => {
                 const val = Number(e.target.value);
                 this.dom.sensitivityValue.textContent = val + '%';
                 this.detector.setSensitivity(val);
+                this._updateSliderFill(e.target);
             });
 
-            // 音符流速滑桿
+            // 反應時間寬容度滑桿（即時動態填色）
+            this._updateSliderFill(this.dom.speedSlider);
             this.dom.speedSlider.addEventListener('input', (e) => {
                 this.speedMultiplier = Number(e.target.value);
                 this.dom.speedValue.textContent = this.speedMultiplier.toFixed(1) + 'x';
+                this._updateSliderFill(e.target);
             });
 
-            // 鏡像翻轉與四肢方位佈局切換
+            // 鏡像翻轉與感應光暈切換
             this.dom.toggleMirror.addEventListener('change', (e) => {
                 this.detector.setMirror(e.target.checked);
             });
-
-            this.dom.toggleZoneLayout.addEventListener('change', (e) => {
-                const isCorners = e.target.checked;
-                this.dom.stage.classList.toggle('layout-corners', isCorners);
-                this.detector.setLayoutMode(isCorners ? 'corners' : 'lanes');
+            this.dom.toggleHeat.addEventListener('change', (e) => {
+                this.showHeatOverlay = e.target.checked;
+                this.detector.setShowHeat(e.target.checked);
             });
 
             // 匯入本機音檔
@@ -331,8 +522,18 @@
                         this._renderTrackList();
                         this._selectTrack(this.tracks.length - 1);
                     }
-                    this.dom.customAudioText.textContent = '已載入：' + customTrack.name;
+                    this.dom.customAudioText.textContent = customTrack.autoDetectedBpm
+                        ? `已載入：${customTrack.name}（自動抓 ${customTrack.bpm} BPM）`
+                        : '已載入：' + customTrack.name;
                     this.dom.customBpmRow.classList.remove('hidden');
+                    this.dom.customBpmInput.value = String(customTrack.bpm);
+                    this._applyLiveBpm(customTrack.bpm, false);
+                    this._showToast(
+                        customTrack.autoDetectedBpm
+                            ? `音檔載入成功！已自動偵測 ${customTrack.bpm} BPM`
+                            : '音檔載入成功！可點「跟拍測速」微調 BPM',
+                        'fa-file-audio'
+                    );
                 } catch (_) {
                     this.dom.customAudioText.textContent = '音檔格式無法解碼，請換一個檔案';
                 }
@@ -347,52 +548,6 @@
                         this.coach.setBpm(customTrack.bpm);
                     }
                     this._renderTrackList();
-                }
-            });
-
-            // 四個判定按鈕觸控與滑鼠點擊
-            this.dom.receptors.forEach((btn) => {
-                const lane = Number(btn.dataset.lane);
-                btn.addEventListener('pointerdown', (e) => {
-                    e.preventDefault();
-                    this._handleLaneInput(lane, 'touch');
-                });
-            });
-
-            // 鍵盤操作（D F J K / 方向鍵 / 空白鍵雙手舉高 / P 鍵暫停）
-            window.addEventListener('keydown', (e) => {
-                if (e.repeat) return;
-                if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
-                    return;
-                }
-                if (e.target === this.dom.mascotWidget) {
-                    return;
-                }
-
-                if (e.code === 'Escape') {
-                    this._closeModals();
-                    if (this.state === 'playing') this.pauseGame();
-                    return;
-                }
-
-                if (e.code === 'KeyP' && (this.state === 'playing' || this.state === 'paused')) {
-                    e.preventDefault();
-                    if (this.state === 'playing') this.pauseGame();
-                    else this.resumeGame();
-                    return;
-                }
-
-                // 空白鍵：雙手舉高狂歡跳！
-                if (e.code === 'Space') {
-                    e.preventDefault();
-                    this._triggerHandsUpAction('keyboard');
-                    return;
-                }
-
-                const lane = KEY_TO_LANE[e.code];
-                if (lane !== undefined) {
-                    e.preventDefault();
-                    this._handleLaneInput(lane, 'keyboard');
                 }
             });
 
@@ -413,24 +568,23 @@
                 this.startGame();
             });
 
-            [this.dom.resultModal, this.dom.helpModal].forEach((modal) => {
+            [this.dom.resultModal, this.dom.helpModal, this.dom.galleryModal].forEach((modal) => {
                 modal.addEventListener('click', (e) => {
                     if (e.target === modal) modal.classList.add('hidden');
                 });
             });
 
+            // 響應式 ResizeObserver 自動同步舞臺畫布與 3D 攝影機比例
             window.addEventListener('resize', () => {
                 this._resizeCanvases();
                 this.coach.resize();
             });
-
             window.addEventListener('orientationchange', () => {
                 setTimeout(() => {
                     this._resizeCanvases();
                     this.coach.resize();
                 }, 180);
             });
-
             if (typeof ResizeObserver !== 'undefined' && this.dom.stage) {
                 this.stageResizeObserver = new ResizeObserver(() => {
                     this._resizeCanvases();
@@ -439,9 +593,14 @@
             }
         }
 
-        _closeModals() {
-            this.dom.resultModal.classList.add('hidden');
-            this.dom.helpModal.classList.add('hidden');
+        /** 動態更新滑桿左側霓虹漸層填色百分比 */
+        _updateSliderFill(sliderEl) {
+            if (!sliderEl) return;
+            const min = Number(sliderEl.min) || 0;
+            const max = Number(sliderEl.max) || 100;
+            const val = Number(sliderEl.value) || 0;
+            const pct = Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100));
+            sliderEl.style.setProperty('--slider-pct', pct.toFixed(1) + '%');
         }
 
         _stopCoachDemoUI() {
@@ -457,7 +616,6 @@
             this.dom.coachStatusTag.innerHTML = `<i class="fa-solid ${icon}"></i> ${this._escapeHtml(text)}`;
         }
 
-        /** 更新 3D 教練口訣卡片與點選中按鈕高亮 */
         _renderCoachCue(move) {
             this.dom.coachMoveIcon.className = 'fa-solid ' + (move.icon || 'fa-child-reaching');
             this.dom.coachMoveIcon.style.color = move.hex || '#00f0ff';
@@ -468,22 +626,53 @@
                 chip.classList.toggle('active', chip.dataset.move === move.id);
             });
 
-            if (this.coach.isAutoDemoRunning()) {
-                this._highlightTutorialTargets(move.id);
+            if (this.coach.isAutoDemoRunning() && this.state !== 'playing') {
+                this._showPreviewTargets(move.id);
             }
         }
 
-        /** 在體感舞台點亮目前教學動作對應的感應熱區 */
-        _highlightTutorialTargets(moveId) {
-            const moves = window.MotionDanceCoach3D.getMoves();
-            const move = moves[moveId] || moves.idle;
-            const targets = move.targetZones || [];
-            this.dom.motionZones.forEach((zoneEl, idx) => {
-                zoneEl.classList.toggle('coach-target', targets.includes(idx));
+        /** 待機教學模式：在右側舞臺直接亮出 3D 教練示範動作所對應的位置圓圈，支援點擊或揮手試拍！ */
+        _showPreviewTargets(moveId) {
+            this._clearPreviewTargets();
+            const keys = MOVE_PREVIEW_PADS[moveId];
+            if (!keys || !keys.length) return;
+
+            const size = this._computeTargetPixelSize(0.125);
+            this.dom.stage.classList.add('preview-active');
+            keys.forEach((key) => {
+                const pad = this.spatialPads[key];
+                if (!pad) return;
+                const el = document.createElement('div');
+                el.className = 'spatial-target is-preview';
+                el.style.left = (pad.x * 100) + '%';
+                el.style.top = (pad.y * 100) + '%';
+                el.style.setProperty('--t-color', pad.color);
+                el.style.setProperty('--target-size', size + 'px');
+                el.innerHTML = `
+                    <div class="target-motion-ring"></div>
+                    <i class="fa-solid ${pad.icon}"></i>
+                    <span class="target-label">${this._escapeHtml(pad.label)}</span>
+                `;
+                el.addEventListener('pointerdown', (e) => {
+                    e.preventDefault();
+                    this._spawnParticlesAt(pad.x, pad.y, pad.color, 20);
+                    this.coach.triggerCelebration(false);
+                    this._showCoachFeedback('拍到了！超直覺');
+                    this.audio.playHitSound('PERFECT');
+                });
+                this.dom.targetsLayer.appendChild(el);
+                this.previewElements.push({ el, pad });
             });
         }
 
-        /** 教學模式下跟做成功時，於 3D 視窗顯示達標回饋 */
+        _clearPreviewTargets() {
+            this.previewElements.forEach((item) => item.el.remove());
+            this.previewElements = [];
+            if (this.dom && this.dom.stage) {
+                this.dom.stage.classList.remove('preview-active');
+            }
+        }
+
         _showCoachFeedback(text) {
             this.dom.coachFeedbackText.textContent = text;
             this.dom.coachFeedbackPill.classList.remove('hidden');
@@ -495,19 +684,12 @@
             }, 900);
         }
 
-        /** 觸發雙手舉高大招（同時擊發左高舉 0 + 右高舉 3，並讓 3D 小人起跳） */
-        _triggerHandsUpAction(source) {
-            this._handleLaneInput(0, source);
-            this._handleLaneInput(3, source);
-            if (this.state !== 'playing') {
-                this.coach.setMove('handsUp');
-                this.coach.triggerCelebration(false);
-                this._showCoachFeedback('雙手舉高超帥！');
-                this.audio.playHitSound('PERFECT');
-            }
+        _computeTargetPixelSize(normRadius) {
+            const minSide = Math.min(this.dom.stage.clientWidth || 480, this.dom.stage.clientHeight || 480);
+            return Math.round(Math.max(70, Math.min(132, minSide * normRadius * 1.85)));
         }
 
-        /** 動態產生精選舞曲按鈕清單（全部採用 Font Awesome 圖示） */
+        /** 動態產生精選舞曲按鈕清單 */
         _renderTrackList() {
             this.dom.trackList.innerHTML = '';
             this.tracks.forEach((track, idx) => {
@@ -553,6 +735,11 @@
             this.dom.currentSongBpm.textContent = this.currentTrack.bpm + ' BPM';
             this.dom.bestScoreValue.textContent = (this.bestScores[this.currentTrack.id] || 0).toLocaleString();
             this.coach.setBpm(this.currentTrack.bpm);
+            this._syncBpmSliderUI(this.currentTrack.bpm);
+
+            if (this.dom.ytPlayerWrap) {
+                this.dom.ytPlayerWrap.classList.toggle('hidden', !this.currentTrack.isYouTube);
+            }
 
             const items = this.dom.trackList.querySelectorAll('.track-item');
             items.forEach((item, i) => {
@@ -560,6 +747,155 @@
                 item.classList.toggle('selected', active);
                 item.setAttribute('aria-checked', String(active));
             });
+        }
+
+        _syncBpmSliderUI(bpm) {
+            if (!this.dom.bpmSyncSlider) return;
+            const safeBpm = Math.max(60, Math.min(190, Math.round(Number(bpm) || 110)));
+            this.dom.bpmSyncSlider.value = String(safeBpm);
+            this.dom.bpmSyncValue.textContent = safeBpm + ' BPM';
+            this._updateSliderFill(this.dom.bpmSyncSlider);
+        }
+
+        /** 即時調整目前曲目的節拍 BPM，同步 3D 教練與後續打地鼠靶點節奏 */
+        _applyLiveBpm(newBpm, fromTap) {
+            const safeBpm = Math.max(60, Math.min(190, Math.round(Number(newBpm) || 110)));
+            this.currentTrack.bpm = safeBpm;
+            this.dom.currentSongBpm.textContent = safeBpm + ' BPM';
+            this.coach.setBpm(safeBpm);
+            this._syncBpmSliderUI(safeBpm);
+
+            if (this.state === 'playing') {
+                const nowTime = this._getCurrentSongTime();
+                const beatSec = 60 / safeBpm;
+                let cursor = nowTime + Math.max(0.45, beatSec);
+                for (let i = 0; i < this.targets.length; i++) {
+                    const t = this.targets[i];
+                    if (t.hit || t.missed || t.time <= nowTime + 1.2) continue;
+                    t.time = cursor;
+                    cursor += beatSec;
+                }
+            } else if (fromTap) {
+                this._showToast(`節拍已對齊 ${safeBpm} BPM！`, 'fa-music');
+            }
+        }
+
+        _getCurrentSongTime() {
+            if (this.currentTrack && this.currentTrack.isYouTube && this.ytEngine) {
+                return this.ytEngine.getCurrentTime();
+            }
+            return this.audio.getSongTime();
+        }
+
+        /** 渲染熱門 YouTube 熱舞快選按鈕 */
+        _renderYtQuickPicks() {
+            if (!this.dom.ytQuickPicks) return;
+            const picks = this.ytEngine.getQuickPicks();
+            this.dom.ytQuickPicks.innerHTML = '';
+            picks.forEach((p) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'yt-quick-chip';
+                btn.innerHTML = `<i class="fa-solid fa-play"></i><span>${this._escapeHtml(p.title.split(' - ')[1] || p.title)}</span>`;
+                btn.addEventListener('click', () => this._loadYouTubeTrack(p.videoId, p.title, p.bpm));
+                this.dom.ytQuickPicks.appendChild(btn);
+            });
+        }
+
+        /** 處理 YouTube 搜尋關鍵字或貼上網址 */
+        async _handleYtSearchOrUrl(rawInput) {
+            const text = String(rawInput || '').trim();
+            if (!text) return;
+
+            this.dom.ytResultsList.classList.add('hidden');
+            this.dom.ytExternalSearchLink.classList.add('hidden');
+
+            const directId = this.ytEngine.parseVideoId(text);
+            if (directId) {
+                await this._loadYouTubeTrack(directId, 'YouTube 舞曲', this.currentTrack.bpm || 120);
+                return;
+            }
+
+            this.dom.btnYtSearch.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+            this.dom.btnYtSearch.disabled = true;
+
+            try {
+                const result = await this.ytEngine.searchVideos(text);
+                if (result.items && result.items.length > 0) {
+                    this.dom.ytResultsList.innerHTML = '';
+                    result.items.forEach((item) => {
+                        const row = document.createElement('button');
+                        row.type = 'button';
+                        row.className = 'yt-result-item';
+                        row.innerHTML = `
+                            <img src="${item.thumb}" alt="" loading="lazy">
+                            <div class="yt-res-meta">
+                                <strong>${this._escapeHtml(item.title)}</strong>
+                                <span><i class="fa-brands fa-youtube"></i> ${this._escapeHtml(item.author || '點擊載入開跳')}</span>
+                            </div>
+                        `;
+                        row.addEventListener('click', () => {
+                            this._loadYouTubeTrack(item.videoId, item.title, item.bpm || 122);
+                            this.dom.ytResultsList.classList.add('hidden');
+                        });
+                        this.dom.ytResultsList.appendChild(row);
+                    });
+                    this.dom.ytResultsList.classList.remove('hidden');
+                }
+
+                if (result.fallback && result.searchUrl) {
+                    this.dom.ytExternalSearchLink.href = result.searchUrl;
+                    this.dom.ytExternalSearchLink.classList.remove('hidden');
+                    if (!result.items || result.items.length === 0) {
+                        this._showToast('已準備好 YouTube 搜尋連結，複製網址貼回即可播！', 'fa-youtube');
+                    }
+                }
+            } finally {
+                this.dom.btnYtSearch.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i>';
+                this.dom.btnYtSearch.disabled = false;
+            }
+        }
+
+        /** 載入指定 YouTube 影片成為當前跳舞機曲目 */
+        async _loadYouTubeTrack(videoId, title, defaultBpm) {
+            if (this.state === 'playing' || this.state === 'countdown' || this.state === 'paused') {
+                this.stopGame();
+            }
+            this.dom.ytStatusTag.textContent = '載入中...';
+            this.dom.ytStatusTag.classList.remove('hidden');
+            this.dom.ytPlayerWrap.classList.remove('hidden');
+
+            try {
+                await this.ytEngine.loadVideo(videoId, title);
+                const ytTrack = {
+                    id: 'yt-' + videoId,
+                    videoId,
+                    name: title,
+                    subtitle: 'YouTube 音樂 · 可用跟拍測速對齊節拍',
+                    bpm: defaultBpm || 120,
+                    duration: 180,
+                    difficulty: 'normal',
+                    difficultyLabel: 'YT',
+                    icon: 'fa-circle-play',
+                    isYouTube: true
+                };
+
+                const existingIdx = this.tracks.findIndex((t) => t.isYouTube);
+                if (existingIdx >= 0) {
+                    this.tracks[existingIdx] = ytTrack;
+                    this._renderTrackList();
+                    this._selectTrack(existingIdx);
+                } else {
+                    this.tracks.push(ytTrack);
+                    this._renderTrackList();
+                    this._selectTrack(this.tracks.length - 1);
+                }
+                this.dom.ytStatusTag.textContent = '已就緒';
+                this._showToast(`已載入 YouTube：${title}`, 'fa-circle-check');
+            } catch (err) {
+                this.dom.ytStatusTag.textContent = '載入失敗';
+                this._showToast(err.message, 'fa-triangle-exclamation');
+            }
         }
 
         /** 開啟或關閉體感攝影機 */
@@ -597,14 +933,14 @@
                 this.dom.cameraStatusPill.className = 'status-pill status-on';
                 this.dom.cameraStatusPill.innerHTML = '<i class="fa-solid fa-circle-dot"></i> 偵測中';
                 this.dom.inputModeBadge.className = 'mode-badge mode-motion';
-                this.dom.inputModeBadge.innerHTML = '<i class="fa-solid fa-child-reaching"></i><span>全身體感 + 鍵盤觸控</span>';
+                this.dom.inputModeBadge.innerHTML = '<i class="fa-solid fa-child-reaching"></i><span>全身揮擊打地鼠</span>';
             } else {
                 this.dom.btnCameraToggle.innerHTML = '<i class="fa-solid fa-video"></i><span class="btn-label">開啟體感鏡頭</span>';
                 this.dom.btnOverlayCamera.innerHTML = '<i class="fa-solid fa-camera"></i><span>啟用體感鏡頭</span>';
                 this.dom.cameraStatusPill.className = 'status-pill status-off';
                 this.dom.cameraStatusPill.innerHTML = '<i class="fa-solid fa-video-slash"></i> 未開啟';
                 this.dom.inputModeBadge.className = 'mode-badge';
-                this.dom.inputModeBadge.innerHTML = '<i class="fa-solid fa-keyboard"></i><span>鍵盤 / 觸控模式</span>';
+                this.dom.inputModeBadge.innerHTML = '<i class="fa-solid fa-hand-pointer"></i><span>點亮即拍模式</span>';
             }
         }
 
@@ -617,19 +953,18 @@
             this.dom.cameraAlert.classList.add('hidden');
         }
 
-        /** 開始遊戲（含 3-2-1-GO 倒數與 3D 小人領舞啟動） */
+        /** 開始遊戲（含 3-2-1-GO 倒數與 3D 小人領舞） */
         startGame() {
             this._clearCountdownTimers();
             this._stopCoachDemoUI();
-            this.dom.stage.classList.remove('tutorial-preview-zones');
-            this._highlightTutorialTargets('idle');
+            this._clearPreviewTargets();
 
             this.audio.ensureContext();
             this.audio.stop();
             this._resetGameData();
 
-            this.notes = this.audio.buildBeatmap(this.currentTrack);
-            this.freestyleSections = this.notes.freestyleSections || [];
+            this.targets = this.audio.buildBeatmap(this.currentTrack);
+            this.freestyleSections = this.targets.freestyleSections || [];
             this.isInFreestyle = false;
             this.lastLeadMoveId = 'idle';
 
@@ -660,7 +995,11 @@
                             this._hideOverlay();
                             this.state = 'playing';
                             this._setCoachStatusTag('3D 即時領舞', true);
-                            this.audio.startTrack(this.currentTrack);
+                            if (this.currentTrack.isYouTube) {
+                                this.ytEngine.playFromStart();
+                            } else {
+                                this.audio.startTrack(this.currentTrack);
+                            }
                             this._updateStageControlButtons();
                         }, 460);
                         this.countdownTimers.push(goTimer);
@@ -673,7 +1012,8 @@
         pauseGame() {
             if (this.state !== 'playing') return;
             this.state = 'paused';
-            this.audio.pause();
+            if (this.currentTrack.isYouTube) this.ytEngine.pause();
+            else this.audio.pause();
             this.coach.setMove('idle');
             this._setCoachStatusTag('已暫停', false);
             this._showOverlay('paused');
@@ -683,19 +1023,22 @@
         resumeGame() {
             if (this.state !== 'paused') return;
             this._stopCoachDemoUI();
+            this._clearPreviewTargets();
             this.state = 'playing';
             this._hideOverlay();
             this._setCoachStatusTag('3D 即時領舞', true);
-            this.audio.resume();
+            if (this.currentTrack.isYouTube) this.ytEngine.play();
+            else this.audio.resume();
             this._updateStageControlButtons();
         }
 
         stopGame() {
             this._clearCountdownTimers();
             this.audio.stop();
+            if (this.ytEngine) this.ytEngine.pause();
             this.state = 'idle';
             this.isInFreestyle = false;
-            this._clearAllNoteElements();
+            this._clearAllTargets();
             this.dom.songProgressFill.style.width = '0%';
             this.dom.stage.classList.remove('fever-mode', 'freestyle-active');
             this.dom.freestyleBanner.classList.add('hidden');
@@ -711,12 +1054,11 @@
             this.isInFreestyle = false;
             this.audio.stop();
             this.audio.playFinishFanfare();
-            this._clearAllNoteElements();
+            this._clearAllTargets();
             this.dom.stage.classList.remove('fever-mode', 'freestyle-active');
             this.dom.freestyleBanner.classList.add('hidden');
             this._updateStageControlButtons();
 
-            // 3D 教練與左下角吉祥物一起慶祝演出完成！
             this.coach.setMove('handsUp');
             this.coach.triggerCelebration(true);
             this._setCoachStatusTag('演出大成功', true);
@@ -731,13 +1073,13 @@
 
             const acc = this._calculateAccuracy();
             let rank = 'C';
-            let comment = '再跳一次更順手！';
+            let comment = '再拍一次更上手！';
             if (acc >= 96 && this.stats.miss === 0) {
                 rank = 'S+';
-                comment = '傳奇舞王！';
+                comment = '打地鼠舞神！';
             } else if (acc >= 90) {
                 rank = 'S';
-                comment = '超級舞動大師！';
+                comment = '反應超神速！';
             } else if (acc >= 80) {
                 rank = 'A';
                 comment = '手舞足蹈超有感！';
@@ -762,7 +1104,7 @@
         }
 
         _resetGameData() {
-            this._clearAllNoteElements();
+            this._clearAllTargets();
             this.score = 0;
             this.combo = 0;
             this.maxCombo = 0;
@@ -780,12 +1122,11 @@
             this.countdownTimers = [];
         }
 
-        _clearAllNoteElements() {
-            this.activeNoteElements.forEach((el) => el.remove());
-            this.activeNoteElements.clear();
-            this.dom.laneNotes.forEach((container) => {
-                container.innerHTML = '';
-            });
+        _clearAllTargets() {
+            this.activeTargetElements.forEach((entry) => entry.el.remove());
+            this.activeTargetElements.clear();
+            this._clearPreviewTargets();
+            this.dom.targetsLayer.innerHTML = '';
         }
 
         _showOverlay(mode) {
@@ -812,10 +1153,9 @@
             }
         }
 
-        /** 處理全身手舞足蹈狂熱時刻的「全身大活動量」獎勵 */
+        /** 狂熱時刻全身大力揮動：額外加分爆噴粒子 */
         _handleBodyGroove(energy) {
             if (this.state !== 'playing') {
-                // 教學模式下若正在學「手舞足蹈」，全身動起來立即誇獎達標！
                 if (this.selectedTutorialMove === 'freestyle' && energy >= 0.72) {
                     this.coach.triggerCelebration(true);
                     this._showCoachFeedback('手舞足蹈達標！');
@@ -823,109 +1163,47 @@
                 }
                 return;
             }
-
             if (!this.isInFreestyle) return;
 
-            // 狂熱時刻全身大幅揮動自動掃擊最接近的狂熱音符 + 額外狂歡加分！
-            const songTime = this.audio.getSongTime();
-            let hitAny = false;
-            for (let i = 0; i < this.notes.length; i++) {
-                const n = this.notes[i];
-                if (!n.isFreestyle || n.hit || n.missed) continue;
-                if (Math.abs(n.time - songTime) <= 0.34) {
-                    this._scoreHitNote(n, 'PERFECT', 320, 4.5, 22);
-                    hitAny = true;
-                    break;
-                }
-            }
-
-            if (!hitAny) {
-                this.score += 60;
-                this.groove = Math.min(100, this.groove + 1.5);
-                this._spawnHitParticles(Math.floor(Math.random() * 4), 10);
-                this._showJudgment('FEVER');
-                this._updateHud();
-            }
+            this.score += 50;
+            this.groove = Math.min(100, this.groove + 1.5);
+            this._spawnParticlesAt(0.2 + Math.random() * 0.6, 0.2 + Math.random() * 0.6, '#ffbe0b', 10);
+            this._showJudgment('FEVER');
+            this._updateHud();
         }
 
-        /** 處理單一軌道的輸入（來源可為 'motion' | 'keyboard' | 'touch'） */
-        _handleLaneInput(lane, source) {
-            this._flashLaneVisual(lane, source === 'motion');
+        /** 判定擊中某個空間打地鼠靶點 */
+        _hitTarget(target, source) {
+            if (target.hit || target.missed) return;
 
-            // 待機教學模式：玩家跟著 3D 教練做出動作時立刻給予動作回饋與示範！
-            if (this.state !== 'playing') {
-                this._spawnHitParticles(lane, 10);
-                const moveId = window.MotionDanceCoach3D.getMoveByLane(lane);
-
-                if (this.selectedTutorialMove) {
-                    const moves = window.MotionDanceCoach3D.getMoves();
-                    const curMove = moves[this.selectedTutorialMove];
-                    if (curMove && curMove.targetZones && curMove.targetZones.includes(lane)) {
-                        this.coach.triggerCelebration(false);
-                        this._showCoachFeedback('動作達標！PERFECT');
-                        this.audio.playHitSound('PERFECT');
-                    }
-                } else {
-                    // 未鎖定教學動作時，3D 小人即時跟著你的手勢同步起舞！
-                    this.coach.setMove(moveId);
-                }
-                return;
-            }
-
-            const songTime = this.audio.getSongTime();
-            const bonus = source === 'motion' ? 0.038 : 0;
-            const perfectWin = 0.08 + bonus;
-            const greatWin = 0.145 + bonus;
-            const goodWin = 0.22 + bonus;
-
-            // 狂熱時刻中按任意軌道也能擊中任何即將到達的狂熱音符，讓手舞足蹈更暢快！
-            let candidate = null;
-            let bestDiff = Infinity;
-
-            for (let i = 0; i < this.notes.length; i++) {
-                const n = this.notes[i];
-                if (n.hit || n.missed) continue;
-                const laneMatches = n.lane === lane || (this.isInFreestyle && n.isFreestyle);
-                if (!laneMatches) continue;
-                const diff = Math.abs(n.time - songTime);
-                if (diff < bestDiff) {
-                    bestDiff = diff;
-                    candidate = n;
-                }
-                if (n.time > songTime + goodWin) break;
-            }
-
-            if (!candidate || bestDiff > goodWin) {
-                return;
-            }
+            const songTime = this._getCurrentSongTime();
+            const absDiff = Math.abs(target.time - songTime);
+            // 體感揮動或狂熱時刻給予直覺超順手的判定寬容度
+            const bonus = source === 'motion' ? 0.08 : 0.04;
 
             let judgment = 'GOOD';
-            let points = 130;
-            let grooveDelta = 2.5;
-            let particleCount = 15;
+            let points = 150;
+            let grooveDelta = 3;
+            let particleCount = 16;
 
-            if (bestDiff <= perfectWin) {
+            if (absDiff <= 0.22 + bonus || target.isFreestyle) {
                 judgment = 'PERFECT';
-                points = candidate.isHandsUp ? 360 : 300;
-                grooveDelta = 5;
-                particleCount = candidate.isHandsUp ? 32 : 24;
-            } else if (bestDiff <= greatWin) {
+                points = target.isHandsUp ? 360 : 300;
+                grooveDelta = 5.5;
+                particleCount = target.isHandsUp ? 30 : 24;
+            } else if (absDiff <= 0.42 + bonus) {
                 judgment = 'GREAT';
-                points = 210;
-                grooveDelta = 3.5;
+                points = 220;
+                grooveDelta = 4;
                 particleCount = 18;
             }
 
-            this._scoreHitNote(candidate, judgment, points, grooveDelta, particleCount);
-        }
-
-        _scoreHitNote(note, judgment, points, grooveDelta, particleCount) {
-            note.hit = true;
-            const el = this.activeNoteElements.get(note.id);
-            if (el) {
-                el.classList.add('note-hit');
-                setTimeout(() => el.remove(), 210);
-                this.activeNoteElements.delete(note.id);
+            target.hit = true;
+            const entry = this.activeTargetElements.get(target.id);
+            if (entry) {
+                entry.el.classList.add('target-hit');
+                setTimeout(() => entry.el.remove(), 250);
+                this.activeTargetElements.delete(target.id);
             }
 
             if (judgment === 'PERFECT') this.stats.perfect++;
@@ -933,75 +1211,42 @@
             else this.stats.good++;
 
             this.combo++;
-            if (this.combo > this.maxCombo) {
-                this.maxCombo = this.combo;
-            }
+            if (this.combo > this.maxCombo) this.maxCombo = this.combo;
 
-            const comboMultiplier = 1 + Math.min(1.5, Math.floor(this.combo / 10) * 0.25);
+            const comboMultiplier = 1 + Math.min(1.5, Math.floor(this.combo / 8) * 0.25);
             this.score += Math.round(points * comboMultiplier);
             this.groove = Math.min(100, this.groove + grooveDelta);
 
-            if (this.combo >= 12) {
+            if (this.combo >= 10) {
                 this.dom.stage.classList.add('fever-mode');
             }
-            if (this.combo > 0 && this.combo % 12 === 0) {
+            if (this.combo > 0 && this.combo % 10 === 0) {
                 this.coach.triggerCelebration(true);
-            } else if (note.isHandsUp) {
+            } else if (target.isHandsUp) {
                 this.coach.triggerCelebration(false);
             }
-            if (this.combo > 0 && this.combo % 20 === 0) {
+            if (this.combo > 0 && this.combo % 18 === 0) {
                 this.mascot.triggerExcitement(1200);
             }
 
             this.audio.playHitSound(judgment);
-            this._triggerReceptorShockwave(note.lane);
-            this._spawnHitParticles(note.lane, particleCount);
+            this._spawnParticlesAt(target.x, target.y, target.color, particleCount);
             this._showJudgment(judgment);
             this._updateHud();
-        }
-
-        _flashLaneVisual(lane, fromMotion) {
-            const laneEl = this.dom.lanes[lane];
-            const receptorEl = this.dom.receptors[lane];
-            const zoneEl = this.dom.motionZones[lane];
-
-            laneEl.classList.add('active');
-            receptorEl.classList.add('pressed');
-
-            if (this.laneFlashTimers[lane]) clearTimeout(this.laneFlashTimers[lane]);
-            this.laneFlashTimers[lane] = setTimeout(() => {
-                laneEl.classList.remove('active');
-                receptorEl.classList.remove('pressed');
-            }, 135);
-
-            if (fromMotion && zoneEl) {
-                zoneEl.classList.add('triggered');
-                if (this.zoneFlashTimers[lane]) clearTimeout(this.zoneFlashTimers[lane]);
-                this.zoneFlashTimers[lane] = setTimeout(() => {
-                    zoneEl.classList.remove('triggered');
-                }, 175);
-            }
-        }
-
-        _triggerReceptorShockwave(lane) {
-            const rec = this.dom.receptors[lane];
-            rec.classList.remove('hit-pulse');
-            void rec.offsetWidth;
-            rec.classList.add('hit-pulse');
         }
 
         _showJudgment(type) {
             const el = this.dom.judgmentText;
             const cls = type === 'FEVER' ? 'judge-fever' : 'judge-' + type.toLowerCase();
             el.className = 'judgment-text ' + cls;
-            el.textContent = type === 'FEVER' ? 'FEVER +60' : type;
+            el.textContent = type === 'FEVER' ? 'FEVER +50' : type;
             void el.offsetWidth;
             el.classList.add('show');
 
             if (this.judgeAnimTimer) clearTimeout(this.judgeAnimTimer);
             this.judgeAnimTimer = setTimeout(() => {
                 el.classList.remove('show');
-            }, 560);
+            }, 520);
 
             if (this.combo >= 2) {
                 this.dom.stageComboNum.textContent = String(this.combo);
@@ -1014,13 +1259,7 @@
             }
         }
 
-        _updateZoneMeters(energies, bodyEnergy) {
-            for (let i = 0; i < 4; i++) {
-                const pct = Math.min(100, Math.round((energies[i] || 0) * 100));
-                if (this.dom.zoneFills[i]) {
-                    this.dom.zoneFills[i].style.width = pct + '%';
-                }
-            }
+        _updateBodyActivity(bodyEnergy) {
             const bodyPct = Math.min(100, Math.round((bodyEnergy || 0) * 100));
             this.bodyActivityPct = bodyPct;
             if (this.dom.bodyActivityPct) {
@@ -1031,7 +1270,7 @@
         _calculateAccuracy() {
             const total = this.stats.perfect + this.stats.great + this.stats.good + this.stats.miss;
             if (total === 0) return 100;
-            const weighted = this.stats.perfect * 1 + this.stats.great * 0.75 + this.stats.good * 0.45;
+            const weighted = this.stats.perfect * 1 + this.stats.great * 0.78 + this.stats.good * 0.5;
             return (weighted / total) * 100;
         }
 
@@ -1047,22 +1286,21 @@
             this.dom.statMiss.textContent = String(this.stats.miss);
         }
 
-        _spawnHitParticles(lane, count) {
-            const stageRect = this.dom.stage.getBoundingClientRect();
-            const recRect = this.dom.receptors[lane].getBoundingClientRect();
-            const cx = recRect.left - stageRect.left + recRect.width * 0.5;
-            const cy = recRect.top - stageRect.top + recRect.height * 0.5;
-            const color = LANE_COLORS[lane];
+        _spawnParticlesAt(normX, normY, color, count) {
+            const w = this.dom.fxCanvas.width || 400;
+            const h = this.dom.fxCanvas.height || 400;
+            const cx = normX * w;
+            const cy = normY * h;
 
             for (let i = 0; i < count; i++) {
                 const angle = Math.random() * Math.PI * 2;
-                const speed = 1.8 + Math.random() * 5.8;
+                const speed = 2 + Math.random() * 6.5;
                 this.particles.push({
                     x: cx,
                     y: cy,
                     vx: Math.cos(angle) * speed,
-                    vy: Math.sin(angle) * speed - (this.direction === 'down' ? 1.2 : -1.2),
-                    size: 2.5 + Math.random() * 4.5,
+                    vy: Math.sin(angle) * speed,
+                    size: 3 + Math.random() * 5,
                     color: i % 3 === 0 ? '#ffffff' : color,
                     life: 1.0,
                     decay: 0.025 + Math.random() * 0.025
@@ -1081,13 +1319,26 @@
                     canvas.height = h;
                 }
             });
+
+            // 同步更新場上靶點直徑尺寸以適應 RWD 視窗縮放
+            this.activeTargetElements.forEach((entry) => {
+                const sz = this._computeTargetPixelSize(entry.target.radius);
+                entry.el.style.setProperty('--target-size', sz + 'px');
+            });
+            this.previewElements.forEach((item) => {
+                const sz = this._computeTargetPixelSize(item.pad.radius);
+                item.el.style.setProperty('--target-size', sz + 'px');
+            });
         }
 
-        /** 60fps 主繪製、3D 教練領舞同步與音符迴圈 */
         _startRenderLoop() {
             const tick = (nowMs) => {
                 this._renderBackgroundAndMotion(nowMs);
-                this._updateAndRenderNotes();
+                if (this.state === 'playing') {
+                    this._updateSpatialTargets();
+                } else if (this.detector.isActive && this.previewElements.length > 0) {
+                    this._checkPreviewMotionHits();
+                }
                 this._renderParticles();
                 requestAnimationFrame(tick);
             };
@@ -1099,49 +1350,60 @@
             const ctx = this.cameraCtx;
             const w = canvas.width;
             const h = canvas.height;
-
             ctx.clearRect(0, 0, w, h);
 
-            const hasCameraFrame = this.detector.processAndRender(ctx, w, h, nowMs);
+            const hasCamera = this.detector.processAndRender(ctx, w, h, nowMs);
 
-            if (!hasCameraFrame) {
-                const grad = ctx.createLinearGradient(0, 0, 0, h);
-                grad.addColorStop(0, 'rgba(13, 18, 46, 0.92)');
-                grad.addColorStop(1, 'rgba(7, 9, 22, 0.98)');
+            if (!hasCamera) {
+                const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, 40, w * 0.5, h * 0.5, Math.max(w, h) * 0.65);
+                grad.addColorStop(0, 'rgba(20, 30, 74, 0.92)');
+                grad.addColorStop(1, 'rgba(6, 9, 24, 0.98)');
                 ctx.fillStyle = grad;
                 ctx.fillRect(0, 0, w, h);
             }
 
-            // 疊加即時音訊頻譜視覺化柱狀光束
+            // 疊加底部輕柔音訊頻譜律動氛圍
             const freqData = this.audio.getFrequencyData();
-            const barCount = 32;
-            const barWidth = w / barCount;
-
+            const barCount = 28;
+            const barW = w / barCount;
             for (let i = 0; i < barCount; i++) {
-                let amp = 0.08 + 0.05 * Math.sin(nowMs * 0.004 + i * 0.45);
+                let amp = 0.06 + 0.04 * Math.sin(nowMs * 0.004 + i * 0.5);
                 if (freqData && this.state === 'playing') {
                     amp = Math.max(amp, freqData[i % freqData.length] / 255);
                 }
-                const barH = amp * h * 0.34;
-                const color = LANE_COLORS[Math.floor((i / barCount) * 4)];
-
-                ctx.fillStyle = color;
-                ctx.globalAlpha = hasCameraFrame ? 0.16 : 0.24;
-                const yPos = this.direction === 'down' ? (h - barH) : 0;
-                ctx.fillRect(i * barWidth + 2, yPos, Math.max(2, barWidth - 4), barH);
+                const barH = amp * h * 0.16;
+                ctx.fillStyle = i % 2 === 0 ? '#00f0ff' : '#ff2e93';
+                ctx.globalAlpha = hasCamera ? 0.14 : 0.22;
+                ctx.fillRect(i * barW + 2, h - barH, Math.max(2, barW - 4), barH);
             }
             ctx.globalAlpha = 1;
         }
 
-        _updateAndRenderNotes() {
-            if (this.state !== 'playing') return;
+        /** 待機教學時若開啟鏡頭，手腳揮到右側預覽圓圈上也能立即觸發「拍到了！」回饋 */
+        _checkPreviewMotionHits() {
+            const threshold = this.detector.getTriggerThreshold();
+            this.previewElements.forEach((item) => {
+                const ratio = this.detector.getRegionMotionRatio(item.pad.x, item.pad.y, item.pad.radius);
+                const charging = ratio >= threshold * 0.45;
+                item.el.classList.toggle('motion-charging', charging);
+                if (ratio >= threshold && !item.cooldown) {
+                    item.cooldown = true;
+                    this._spawnParticlesAt(item.pad.x, item.pad.y, item.pad.color, 20);
+                    this.coach.triggerCelebration(false);
+                    this._showCoachFeedback('拍到了！超直覺');
+                    this.audio.playHitSound('PERFECT');
+                    setTimeout(() => { item.cooldown = false; }, 550);
+                }
+            });
+        }
 
-            const songTime = this.audio.getSongTime();
+        /** 遊戲主迴圈：生成打地鼠式空間靶點、驅動縮圈倒數、即時偵測手腳/身體是否揮進靶點圓區 */
+        _updateSpatialTargets() {
+            const songTime = this._getCurrentSongTime();
             const duration = this.currentTrack.duration;
-            const progressPct = Math.min(100, (songTime / duration) * 100);
-            this.dom.songProgressFill.style.width = progressPct + '%';
+            this.dom.songProgressFill.style.width = Math.min(100, (songTime / duration) * 100) + '%';
 
-            // 檢查是否正處於「全身手舞足蹈狂熱段」
+            // 檢查狂熱打地鼠時刻
             const nowFreestyle = this.freestyleSections.some((s) => songTime >= s.start - 0.3 && songTime <= s.end);
             if (nowFreestyle !== this.isInFreestyle) {
                 this.isInFreestyle = nowFreestyle;
@@ -1150,24 +1412,29 @@
                 if (nowFreestyle) {
                     this.coach.setMove('freestyle');
                     this.lastLeadMoveId = 'freestyle';
-                    this._setCoachStatusTag('手舞足蹈狂熱！', true);
+                    this._setCoachStatusTag('狂熱打地鼠！', true);
                 } else {
                     this._setCoachStatusTag('3D 即時領舞', true);
                 }
             }
 
-            // 3D 小人教練提前 0.42 秒預告並領跳下一個舞步！
+            // 靶點提早出現並縮圈的時間（speedMultiplier 越小，給玩家反應的時間越長）
+            const approachTime = 1.65 / this.speedMultiplier;
+            const missAfter = 0.58;
+            const motionThreshold = this.detector.getTriggerThreshold();
+
+            // 讓左側 3D 教練提前同步示範即將亮起的靶點動作
             if (!this.isInFreestyle) {
                 let upcomingMove = null;
-                for (let i = 0; i < this.notes.length; i++) {
-                    const n = this.notes[i];
-                    if (n.hit || n.missed) continue;
-                    const dt = n.time - songTime;
-                    if (dt >= -0.05 && dt <= 0.48) {
-                        upcomingMove = n.moveType || window.MotionDanceCoach3D.getMoveByLane(n.lane);
+                for (let i = 0; i < this.targets.length; i++) {
+                    const t = this.targets[i];
+                    if (t.hit || t.missed) continue;
+                    const dt = t.time - songTime;
+                    if (dt >= -0.1 && dt <= approachTime * 0.72) {
+                        upcomingMove = t.moveType;
                         break;
                     }
-                    if (dt > 0.48) break;
+                    if (dt > approachTime * 0.72) break;
                 }
                 if (upcomingMove && upcomingMove !== this.lastLeadMoveId) {
                     this.lastLeadMoveId = upcomingMove;
@@ -1175,31 +1442,24 @@
                 }
             }
 
-            const stageH = this.dom.stage.clientHeight;
-            const receptorOffset = 55;
-            const travelTime = 1.75 / this.speedMultiplier;
-            const missThreshold = 0.24;
+            for (let i = 0; i < this.targets.length; i++) {
+                const target = this.targets[i];
+                if (target.hit || target.missed) continue;
 
-            const startY = this.direction === 'down' ? -44 : stageH + 44;
-            const targetY = this.direction === 'down' ? (stageH - receptorOffset) : receptorOffset;
-            const totalDist = targetY - startY;
+                const timeUntilHit = target.time - songTime;
 
-            for (let i = 0; i < this.notes.length; i++) {
-                const note = this.notes[i];
-                if (note.hit || note.missed) continue;
-
-                const timeUntilHit = note.time - songTime;
-
-                if (timeUntilHit < -missThreshold) {
-                    note.missed = true;
-                    const el = this.activeNoteElements.get(note.id);
-                    if (el) {
-                        el.remove();
-                        this.activeNoteElements.delete(note.id);
+                // 超過停留時間未拍擊 -> MISS
+                if (timeUntilHit < -missAfter) {
+                    target.missed = true;
+                    const entry = this.activeTargetElements.get(target.id);
+                    if (entry) {
+                        entry.el.classList.add('target-miss');
+                        setTimeout(() => entry.el.remove(), 240);
+                        this.activeTargetElements.delete(target.id);
                     }
                     this.stats.miss++;
                     this.combo = 0;
-                    this.groove = Math.max(0, this.groove - 5.5);
+                    this.groove = Math.max(0, this.groove - 5);
                     this.dom.stage.classList.remove('fever-mode');
                     this.audio.playHitSound('MISS');
                     this._showJudgment('MISS');
@@ -1207,28 +1467,53 @@
                     continue;
                 }
 
-                if (timeUntilHit <= travelTime) {
-                    let el = this.activeNoteElements.get(note.id);
-                    if (!el) {
-                        el = document.createElement('div');
-                        let cls = 'dance-note';
-                        let iconName = LANE_ICONS[note.lane];
-                        if (note.isHandsUp) {
-                            cls += ' note-handsup';
-                            iconName = 'fa-hands-clapping';
-                        } else if (note.isFreestyle) {
-                            cls += ' note-freestyle';
-                            iconName = 'fa-fire-flame-curved';
-                        }
+                // 進入出現視窗 -> 生成打地鼠圓形靶點
+                if (timeUntilHit <= approachTime) {
+                    let entry = this.activeTargetElements.get(target.id);
+                    if (!entry) {
+                        const el = document.createElement('div');
+                        let cls = 'spatial-target';
+                        if (target.isHandsUp) cls += ' is-handsup';
+                        if (target.isFreestyle) cls += ' is-freestyle';
                         el.className = cls;
-                        el.innerHTML = `<i class="fa-solid ${iconName}"></i>`;
-                        this.dom.laneNotes[note.lane].appendChild(el);
-                        this.activeNoteElements.set(note.id, el);
+                        el.style.left = (target.x * 100) + '%';
+                        el.style.top = (target.y * 100) + '%';
+                        el.style.setProperty('--t-color', target.color);
+                        el.style.setProperty('--target-size', this._computeTargetPixelSize(target.radius) + 'px');
+                        el.innerHTML = `
+                            <div class="target-approach-ring"></div>
+                            <div class="target-motion-ring"></div>
+                            <i class="fa-solid ${target.icon}"></i>
+                            <span class="target-label">${this._escapeHtml(target.label)}</span>
+                        `;
+                        // 支援直接用手/滑鼠點擊拍擊
+                        el.addEventListener('pointerdown', (e) => {
+                            e.preventDefault();
+                            this._hitTarget(target, 'touch');
+                        });
+                        this.dom.targetsLayer.appendChild(el);
+                        entry = {
+                            el,
+                            ring: el.querySelector('.target-approach-ring'),
+                            target
+                        };
+                        this.activeTargetElements.set(target.id, entry);
                     }
 
-                    const progress = 1 - (timeUntilHit / travelTime);
-                    const currentY = startY + progress * totalDist;
-                    el.style.transform = `translate3d(0, ${currentY.toFixed(1)}px, 0)`;
+                    // 驅動縮圈倒數節拍環
+                    const progress = Math.max(0, Math.min(1.25, 1 - (timeUntilHit / approachTime)));
+                    const ringScale = Math.max(0.88, 2.05 - progress * 1.05);
+                    entry.ring.style.transform = `scale(${ringScale.toFixed(3)})`;
+                    entry.ring.style.opacity = timeUntilHit <= 0.12 ? '1' : '0.82';
+
+                    // 即時體感偵測：只要圓圈亮起且接近節拍，玩家手腳揮進該區域立即砰！擊中得分！
+                    if (this.detector.isActive && timeUntilHit <= approachTime * 0.58) {
+                        const motionRatio = this.detector.getRegionMotionRatio(target.x, target.y, target.radius);
+                        entry.el.classList.toggle('motion-charging', motionRatio >= motionThreshold * 0.45);
+                        if (motionRatio >= motionThreshold) {
+                            this._hitTarget(target, 'motion');
+                        }
+                    }
                 }
             }
 
@@ -1247,19 +1532,17 @@
                 const p = this.particles[i];
                 p.x += p.vx;
                 p.y += p.vy;
-                p.vy += 0.12;
+                p.vy += 0.1;
                 p.life -= p.decay;
-
                 if (p.life <= 0) {
                     this.particles.splice(i, 1);
                     continue;
                 }
-
                 ctx.save();
                 ctx.globalAlpha = p.life;
                 ctx.fillStyle = p.color;
                 ctx.shadowColor = p.color;
-                ctx.shadowBlur = 12;
+                ctx.shadowBlur = 14;
                 ctx.beginPath();
                 ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
                 ctx.fill();
@@ -1280,8 +1563,155 @@
             try {
                 localStorage.setItem(BEST_SCORE_STORAGE_KEY, JSON.stringify(this.bestScores));
             } catch (_) {
-                // 忽略私密瀏覽儲存限制
+                // 忽略私密瀏覽限制
             }
+        }
+
+        /** 取得目前舞臺所有發光靶點快照（供拍照／錄影合成畫布使用） */
+        _getTargetsSnapshot() {
+            const list = [];
+            if (this.state === 'playing') {
+                this.activeTargetElements.forEach((entry) => {
+                    const t = entry.target;
+                    const scaleMatch = entry.ring && entry.ring.style.transform
+                        ? entry.ring.style.transform.match(/scale\(([^)]+)\)/)
+                        : null;
+                    list.push({
+                        x: t.x,
+                        y: t.y,
+                        radius: t.radius,
+                        color: t.color,
+                        label: t.label,
+                        ringScale: scaleMatch ? Number(scaleMatch[1]) : 1.1
+                    });
+                });
+            } else {
+                this.previewElements.forEach((item) => {
+                    list.push({
+                        x: item.pad.x,
+                        y: item.pad.y,
+                        radius: item.pad.radius,
+                        color: item.pad.color,
+                        label: item.pad.label,
+                        ringScale: 1.0
+                    });
+                });
+            }
+            return list;
+        }
+
+        /** 一鍵拍照（含快門音效、白光閃爍與 Toast 提示） */
+        snapPhoto() {
+            this.audio.playShutterSound();
+            if (this.dom.shutterFlash) {
+                this.dom.shutterFlash.classList.remove('flash-go');
+                void this.dom.shutterFlash.offsetWidth;
+                this.dom.shutterFlash.classList.add('flash-go');
+            }
+            this.mediaStudio.capturePhoto();
+            this._showToast('已拍照留念！點「相簿」立即查看下載', 'fa-camera-retro');
+        }
+
+        /** 開始或停止錄影 */
+        toggleRecording() {
+            if (this.mediaStudio.isRecording) {
+                this.mediaStudio.stopRecording();
+                return;
+            }
+            try {
+                this.mediaStudio.startRecording();
+                this._showToast('開始錄影中！跳完再按一次停止', 'fa-circle-dot');
+            } catch (err) {
+                this._showToast(err.message, 'fa-triangle-exclamation');
+            }
+        }
+
+        _updateRecordingUI(isRecording, durText) {
+            this.dom.btnRecordToggle.classList.toggle('recording-active', isRecording);
+            this.dom.btnRecordToggle.setAttribute('aria-pressed', String(isRecording));
+            this.dom.recIndicator.classList.toggle('hidden', !isRecording);
+            this.dom.recTimerText.textContent = durText || '00:00';
+
+            if (isRecording) {
+                this.dom.recordBtnLabel.textContent = '停止 ' + durText;
+            } else {
+                this.dom.recordBtnLabel.textContent = '錄影';
+            }
+        }
+
+        openGallery() {
+            this._renderGallery();
+            this.dom.galleryModal.classList.remove('hidden');
+        }
+
+        _updateGalleryBadge(count) {
+            this.dom.galleryCountBadge.textContent = String(count);
+            this.dom.galleryCountBadge.classList.toggle('hidden', count <= 0);
+            this.dom.btnClearGallery.classList.toggle('hidden', count <= 0);
+        }
+
+        _renderGallery() {
+            const items = this.mediaStudio.getItems();
+            this.dom.galleryEmpty.classList.toggle('hidden', items.length > 0);
+            this.dom.galleryGrid.classList.toggle('hidden', items.length === 0);
+            this.dom.galleryGrid.innerHTML = '';
+
+            items.forEach((item) => {
+                const card = document.createElement('div');
+                card.className = 'media-item-card';
+
+                const isVideo = item.type === 'video';
+                const previewHtml = isVideo
+                    ? `<video src="${item.url}" controls playsinline></video>`
+                    : `<img src="${item.url}" alt="${this._escapeHtml(item.songName)} 紀念照片">`;
+
+                const pillText = isVideo
+                    ? `<i class="fa-solid fa-film"></i> 影片 ${this._escapeHtml(item.durationText || '')}`
+                    : `<i class="fa-solid fa-camera"></i> 照片`;
+
+                card.innerHTML = `
+                    <div class="media-preview-box">
+                        ${previewHtml}
+                        <span class="media-type-pill ${isVideo ? 'is-video' : ''}">${pillText}</span>
+                    </div>
+                    <div class="media-item-footer">
+                        <div class="media-meta">
+                            <strong>${this._escapeHtml(item.songName)} · ${String(item.score).padStart(6, '0')} 分</strong>
+                            <span><i class="fa-regular fa-clock"></i> ${this._escapeHtml(item.timeText)}${item.combo ? ` · ${item.combo} 連擊` : ''}</span>
+                        </div>
+                        <div class="media-actions">
+                            <a href="${item.url}" download="${this._escapeHtml(item.filename)}" class="media-act-btn" title="下載收藏" aria-label="下載收藏">
+                                <i class="fa-solid fa-download"></i>
+                            </a>
+                            <button type="button" class="media-act-btn act-del" data-del-id="${item.id}" title="刪除" aria-label="刪除">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+
+                card.querySelector('[data-del-id]').addEventListener('click', () => {
+                    const remaining = this.mediaStudio.removeItem(item.id);
+                    this._updateGalleryBadge(remaining.length);
+                    this._renderGallery();
+                });
+
+                this.dom.galleryGrid.appendChild(card);
+            });
+        }
+
+        _showToast(message, iconClass) {
+            if (!this.dom.toastBanner) return;
+            const cls = iconClass || 'fa-circle-info';
+            this.dom.toastIcon.className = cls.includes('fa-brands') || cls.includes('fa-regular') || cls.includes('fa-solid')
+                ? cls
+                : 'fa-solid ' + cls;
+            this.dom.toastText.textContent = message;
+            this.dom.toastBanner.classList.remove('hidden');
+            if (this.toastTimer) clearTimeout(this.toastTimer);
+            this.toastTimer = setTimeout(() => {
+                this.dom.toastBanner.classList.add('hidden');
+            }, 2600);
         }
 
         _escapeHtml(str) {

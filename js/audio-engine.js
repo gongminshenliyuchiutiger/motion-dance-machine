@@ -162,22 +162,86 @@
             }
         }
 
-        /** 匯入自訂本機音檔並解碼 */
+        /** 離線波形能量分析：自動偵測本機音檔真實 BPM（範圍 70 ~ 175） */
+        detectAudioBpm(audioBuffer) {
+            try {
+                const raw = audioBuffer.getChannelData(0);
+                const sampleRate = audioBuffer.sampleRate;
+                // 取歌曲前段至中段最多 30 秒進行能量包絡線分析
+                const startSample = Math.min(raw.length, Math.floor(sampleRate * 5));
+                const maxSamples = Math.min(raw.length - startSample, Math.floor(sampleRate * 30));
+                if (maxSamples < sampleRate * 4) return null;
+
+                const windowSize = Math.floor(sampleRate * 0.05); // 50ms 窗格
+                const energies = [];
+                for (let i = startSample; i < startSample + maxSamples - windowSize; i += windowSize) {
+                    let sum = 0;
+                    for (let j = 0; j < windowSize; j += 4) {
+                        const v = raw[i + j];
+                        sum += v * v;
+                    }
+                    energies.push(Math.sqrt(sum / (windowSize / 4)));
+                }
+
+                // 找出能量峰值位置
+                let mean = 0;
+                for (let i = 0; i < energies.length; i++) mean += energies[i];
+                mean /= energies.length;
+                const threshold = mean * 1.32;
+
+                const peaks = [];
+                for (let i = 1; i < energies.length - 1; i++) {
+                    if (energies[i] > threshold && energies[i] >= energies[i - 1] && energies[i] >= energies[i + 1]) {
+                        if (peaks.length === 0 || i - peaks[peaks.length - 1] >= 6) {
+                            peaks.push(i);
+                        }
+                    }
+                }
+                if (peaks.length < 4) return null;
+
+                // 統計最常見的峰值間隔並換算為 BPM
+                const counts = {};
+                for (let i = 1; i < peaks.length; i++) {
+                    const diffSec = (peaks[i] - peaks[i - 1]) * 0.05;
+                    let bpm = Math.round(60 / diffSec);
+                    while (bpm < 78) bpm *= 2;
+                    while (bpm > 172) bpm = Math.round(bpm / 2);
+                    const bucket = Math.round(bpm / 2) * 2;
+                    counts[bucket] = (counts[bucket] || 0) + 1;
+                }
+
+                let bestBpm = 124;
+                let bestCount = 0;
+                Object.keys(counts).forEach((k) => {
+                    if (counts[k] > bestCount) {
+                        bestCount = counts[k];
+                        bestBpm = Number(k);
+                    }
+                });
+                return Math.max(70, Math.min(175, bestBpm));
+            } catch (_) {
+                return null;
+            }
+        }
+
+        /** 匯入自訂本機音檔並解碼（自動偵測真實 BPM） */
         async loadCustomAudioFile(file, customBpm) {
             const ctx = this.ensureContext();
             const arrayBuffer = await file.arrayBuffer();
             const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
             this.customAudioBuffer = audioBuffer;
 
-            const safeBpm = Math.max(70, Math.min(180, Number(customBpm) || 124));
+            const autoBpm = this.detectAudioBpm(audioBuffer);
+            const safeBpm = autoBpm || Math.max(70, Math.min(180, Number(customBpm) || 124));
             const cleanName = file.name.replace(/\.[^/.]+$/, '');
             const duration = Math.min(Math.max(audioBuffer.duration, 20), 240);
 
             return {
                 id: 'custom-audio',
                 name: cleanName,
-                subtitle: '本機匯入音檔 · 自訂節奏',
+                subtitle: autoBpm ? `本機音檔 · 自動偵測 ${autoBpm} BPM` : '本機匯入音檔 · 自訂節奏',
                 bpm: safeBpm,
+                autoDetectedBpm: Boolean(autoBpm),
                 duration: duration,
                 difficulty: 'normal',
                 difficultyLabel: '自訂',
@@ -189,37 +253,56 @@
             };
         }
 
-        /** 根據曲目設定產生具音樂性的「手舞足蹈」全身舞步譜面（含單招、雙手高舉與自由狂熱區段） */
+        /** 空間打地鼠式「靶點位置」字典（直接對應畫面比例座標，哪裡亮手腳就放哪裡） */
+        getSpatialPads() {
+            return {
+                topLeft:      { id: 'topLeft',      x: 0.20, y: 0.22, label: '左上', icon: 'fa-hand-sparkles',        color: '#ff2e93', moveType: 'leftHigh',   radius: 0.115 },
+                topCenter:    { id: 'topCenter',    x: 0.50, y: 0.20, label: '頭頂', icon: 'fa-hands-clapping',       color: '#d946ef', moveType: 'handsUp',    radius: 0.125 },
+                topRight:     { id: 'topRight',     x: 0.80, y: 0.22, label: '右上', icon: 'fa-hand-sparkles',        color: '#ffbe0b', moveType: 'rightHigh',  radius: 0.115 },
+                midLeft:      { id: 'midLeft',      x: 0.16, y: 0.50, label: '左側', icon: 'fa-hand-point-left',      color: '#38bdf8', moveType: 'midLeft',    radius: 0.115 },
+                midRight:     { id: 'midRight',     x: 0.84, y: 0.50, label: '右側', icon: 'fa-hand-point-right',     color: '#fb923c', moveType: 'midRight',   radius: 0.115 },
+                bottomLeft:   { id: 'bottomLeft',   x: 0.22, y: 0.77, label: '左下', icon: 'fa-shoe-prints',          color: '#00f0ff', moveType: 'leftLow',    radius: 0.115 },
+                bottomCenter: { id: 'bottomCenter', x: 0.50, y: 0.78, label: '蹲低', icon: 'fa-arrows-down-to-line',  color: '#2dd4bf', moveType: 'crouch',     radius: 0.118 },
+                bottomRight:  { id: 'bottomRight',  x: 0.78, y: 0.77, label: '右下', icon: 'fa-shoe-prints',          color: '#39ff14', moveType: 'rightLow',   radius: 0.115 }
+            };
+        }
+
+        /** 根據曲目設定產生「打地鼠式」直觀空間靶點譜面（哪裡出現就手腳放哪裡） */
         buildBeatmap(track) {
-            const notes = [];
+            const pads = this.getSpatialPads();
+            const padKeys = Object.keys(pads);
+            const targets = [];
             const freestyleSections = [];
             const beatSec = 60 / track.bpm;
-            const leadIn = 2.0; // 開場預留 2 秒讓 3D 教練預告動作並讓第一批音符落入
-            const endMargin = 2.4;
-            const rng = createSeededRandom(track.id + '-' + track.bpm);
+            const leadIn = 2.0; // 開場預留 2 秒讓 3D 教練預告並讓第一個靶點開始縮圈
+            const endMargin = 2.2;
+            const rng = createSeededRandom(track.id + '-whack-' + track.bpm);
 
-            // 專為「手舞足蹈」編排的身體流暢連招（0:左手高舉 1:左滑步 2:右滑步 3:右手高舉）
-            const danceCombos = [
-                [0, 3, 0, 3], // 左右交替高舉揮手
-                [0, 1, 2, 3], // 左上→左下→右下→右上大波浪
-                [3, 2, 1, 0], // 右上→右下→左下→左上反波浪
-                [1, 0, 3, 2], // 左右伸展畫大圓
-                [0, 3, 1, 2], // 高舉接雙側滑步
-                [2, 3, 1, 0]  // 交叉搖擺律動
+            // 編排直觀有律動感的空間打地鼠連招（讓玩家自然左右伸展、高舉、低掃、蹲跳）
+            const dancePatterns = [
+                ['topLeft', 'topRight', 'topLeft', 'topRight'],         // 左右輪流摸高
+                ['midLeft', 'topCenter', 'midRight', 'bottomCenter'],   // 十字大伸展
+                ['topLeft', 'bottomLeft', 'bottomRight', 'topRight'],   // 繞場大畫圓
+                ['topRight', 'midRight', 'bottomRight', 'bottomCenter'],// 右側波浪下掃
+                ['topLeft', 'midLeft', 'bottomLeft', 'bottomCenter'],   // 左側波浪下掃
+                ['midLeft', 'midRight', 'topLeft', 'topRight'],         // 橫向接高舉
+                ['bottomLeft', 'topRight', 'bottomRight', 'topLeft']    // 對角線全身扭轉
             ];
 
             let currentTime = leadIn;
             let beatCount = 0;
-            let lastLane = -1;
+            let lastPadKey = '';
             let patternIdx = 0;
-            let noteId = 1;
+            let targetId = 1;
             let activeFreestyle = null;
+
+            // 依難度調整靶點停留間隔（每幾拍出一個，避免剛開始太手忙腳亂）
+            const beatStep = track.difficulty === 'easy' ? 1.5 : (track.difficulty === 'expert' ? 0.75 : 1);
 
             while (currentTime < track.duration - endMargin) {
                 const bar = Math.floor(beatCount / 4);
-                const beatInBar = beatCount % 4;
+                const beatInBar = Math.floor(beatCount) % 4;
                 const isChorus = (bar % 8 >= 4);
-                // 每 8 小節的最後 2 小節（第 6、7 小節）觸發「全身手舞足蹈狂熱時刻」
                 const isFreestyleBar = (bar >= 6 && (bar % 8 === 6 || bar % 8 === 7));
 
                 if (isFreestyleBar) {
@@ -230,96 +313,109 @@
                         };
                         freestyleSections.push(activeFreestyle);
                     }
-                    // 狂熱段每隔一拍生成四軌輪流狂歡音符，讓鍵盤/觸控與體感都超有爽感
-                    const fLane = beatCount % 4;
-                    notes.push({
-                        id: noteId++,
-                        lane: fLane,
-                        time: currentTime,
+                    // 狂熱時刻快速冒出隨機空間靶點，玩家手舞足蹈狂拍！
+                    let fKey = padKeys[Math.floor(rng() * padKeys.length)];
+                    if (fKey === lastPadKey) {
+                        fKey = padKeys[(padKeys.indexOf(fKey) + 3) % padKeys.length];
+                    }
+                    const pad = pads[fKey];
+                    targets.push({
+                        id: targetId++,
+                        padId: pad.id,
+                        x: pad.x,
+                        y: pad.y,
+                        radius: pad.radius * 1.12,
+                        label: '狂熱',
+                        icon: 'fa-fire-flame-curved',
+                        color: pad.color,
                         moveType: 'freestyle',
+                        time: currentTime,
                         isFreestyle: true,
                         hit: false,
                         missed: false
                     });
-                    beatCount++;
+                    lastPadKey = fKey;
+                    beatCount += 1;
                     currentTime = leadIn + beatCount * beatSec;
                     continue;
                 } else {
                     activeFreestyle = null;
                 }
 
-                const activeDensity = isChorus ? Math.min(0.98, track.density + 0.14) : track.density;
-
-                // 副歌每小節第 1 拍有高機率安排「雙手舉高狂歡跳！」(0 左上 + 3 右上同時)
+                // 副歌重拍安排雙手同時拍擊左上 + 右上（或是正上方大靶點）
                 if (isChorus && beatInBar === 0 && (bar % 2 === 0 || rng() < 0.45)) {
-                    notes.push({
-                        id: noteId++,
-                        lane: 0,
-                        time: currentTime,
-                        moveType: 'handsUp',
-                        isHandsUp: true,
-                        hit: false,
-                        missed: false
-                    });
-                    notes.push({
-                        id: noteId++,
-                        lane: 3,
-                        time: currentTime,
-                        moveType: 'handsUp',
-                        isHandsUp: true,
-                        hit: false,
-                        missed: false
-                    });
-                    lastLane = 3;
-                } else if (rng() < activeDensity || beatInBar === 0) {
-                    const pat = danceCombos[patternIdx % danceCombos.length];
-                    let lane = pat[beatInBar];
-                    if (rng() < 0.25) {
-                        lane = Math.floor(rng() * 4);
-                    }
-                    if (lane === lastLane && rng() < 0.65) {
-                        lane = (lane + 1 + Math.floor(rng() * 3)) % 4;
-                    }
-
-                    const moveNames = ['leftHigh', 'leftLow', 'rightLow', 'rightHigh'];
-                    notes.push({
-                        id: noteId++,
-                        lane: lane,
-                        time: currentTime,
-                        moveType: moveNames[lane],
-                        hit: false,
-                        missed: false
-                    });
-                    lastLane = lane;
-                }
-
-                // 進階與專家曲目穿插八分音符輕快換手
-                if (track.subdivision >= 2 && (isChorus ? rng() < 0.34 : rng() < 0.16)) {
-                    const offBeatTime = currentTime + beatSec * 0.5;
-                    if (offBeatTime < track.duration - endMargin) {
-                        const nextLane = (lastLane + (rng() < 0.5 ? 1 : 3)) % 4;
-                        const moveNames = ['leftHigh', 'leftLow', 'rightLow', 'rightHigh'];
-                        notes.push({
-                            id: noteId++,
-                            lane: nextLane,
-                            time: offBeatTime,
-                            moveType: moveNames[nextLane],
+                    if (rng() < 0.5) {
+                        const pTop = pads.topCenter;
+                        targets.push({
+                            id: targetId++,
+                            padId: pTop.id,
+                            x: pTop.x,
+                            y: pTop.y,
+                            radius: 0.145,
+                            label: '舉雙手!',
+                            icon: 'fa-hands-clapping',
+                            color: '#d946ef',
+                            moveType: 'handsUp',
+                            time: currentTime,
+                            isHandsUp: true,
                             hit: false,
                             missed: false
                         });
-                        lastLane = nextLane;
+                        lastPadKey = 'topCenter';
+                    } else {
+                        ['topLeft', 'topRight'].forEach((k) => {
+                            const p = pads[k];
+                            targets.push({
+                                id: targetId++,
+                                padId: p.id,
+                                x: p.x,
+                                y: p.y,
+                                radius: p.radius,
+                                label: k === 'topLeft' ? '左手!' : '右手!',
+                                icon: 'fa-hands-clapping',
+                                color: p.color,
+                                moveType: 'handsUp',
+                                time: currentTime,
+                                isHandsUp: true,
+                                hit: false,
+                                missed: false
+                            });
+                        });
+                        lastPadKey = 'topRight';
                     }
+                } else {
+                    const pat = dancePatterns[patternIdx % dancePatterns.length];
+                    let padKey = pat[beatInBar % pat.length];
+                    if (padKey === lastPadKey) {
+                        padKey = padKeys[(padKeys.indexOf(padKey) + 2) % padKeys.length];
+                    }
+                    const pad = pads[padKey];
+                    targets.push({
+                        id: targetId++,
+                        padId: pad.id,
+                        x: pad.x,
+                        y: pad.y,
+                        radius: pad.radius,
+                        label: pad.label,
+                        icon: pad.icon,
+                        color: pad.color,
+                        moveType: pad.moveType,
+                        time: currentTime,
+                        hit: false,
+                        missed: false
+                    });
+                    lastPadKey = padKey;
                 }
 
-                beatCount++;
-                if (beatInBar === 3) {
+                beatCount += beatStep;
+                if (Math.floor(beatCount) % 4 === 0) {
                     patternIdx++;
                 }
                 currentTime = leadIn + beatCount * beatSec;
             }
 
-            notes.freestyleSections = freestyleSections;
-            return notes;
+            targets.freestyleSections = freestyleSections;
+            return targets;
         }
 
         /** 開始播放曲目 */
@@ -405,7 +501,7 @@
             return Math.max(0, this.ctx.currentTime - this.songStartCtxTime);
         }
 
-        /** 取得即時頻譜資料陣列（0~255）供舞台視覺化 */
+        /** 取得即時頻譜資料陣列（0~255）供舞臺視覺化 */
         getFrequencyData() {
             if (!this.analyser || !this.freqData) return null;
             this.analyser.getByteFrequencyData(this.freqData);
@@ -710,6 +806,45 @@
                 osc.start(start);
                 osc.stop(start + 0.48);
             });
+        }
+
+        /** 相機快門咔嚓音效 */
+        playShutterSound() {
+            if (this.muted) return;
+            const ctx = this.ensureContext();
+            const now = ctx.currentTime;
+
+            // 快門機械高頻脆響
+            if (this.noiseBuffer) {
+                const noise = ctx.createBufferSource();
+                noise.buffer = this.noiseBuffer;
+                const filter = ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(3200, now);
+                filter.Q.value = 1.2;
+
+                const gain = ctx.createGain();
+                gain.gain.setValueAtTime(0.32, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(this.masterGain);
+                noise.start(now);
+                noise.stop(now + 0.095);
+            }
+            // 清脆閃光提示音
+            const osc = ctx.createOscillator();
+            const oscGain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(1180, now);
+            osc.frequency.exponentialRampToValueAtTime(520, now + 0.06);
+            oscGain.gain.setValueAtTime(0.14, now);
+            oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+            osc.connect(oscGain);
+            oscGain.connect(this.masterGain);
+            osc.start(now);
+            osc.stop(now + 0.08);
         }
     }
 

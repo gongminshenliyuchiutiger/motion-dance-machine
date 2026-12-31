@@ -1,6 +1,6 @@
 /* ==========================================================================
    Motion Dance Machine — 主樣式表
-   3D 霓虹小人舞蹈教練 + 全身手舞足蹈體感街機舞台 + 完整 RWD 響應式設計
+   3D 霓虹小人舞蹈教練 + 全身手舞足蹈體感街機舞臺 + 完整 RWD 響應式設計
    全站圖示採用 Font Awesome 6，零一般圖示或 Emoji
    ========================================================================== */
 
@@ -96,7 +96,7 @@ button {
 }
 
 /* ==========================================================================
-   動態賽博霓虹背景舞台層
+   動態賽博霓虹背景舞臺層
    ========================================================================== */
 .stage-bg {
     position: fixed;
@@ -458,7 +458,7 @@ button {
 }
 
 /* ==========================================================================
-   雙核心互動舞台：3D 霓虹小人舞蹈教練 + 體感節拍舞台
+   雙核心互動舞臺：3D 霓虹小人舞蹈教練 + 體感節拍舞臺
    ========================================================================== */
 .stage-arena {
     display: grid;
@@ -606,6 +606,8 @@ button {
 }
 
 .coach-3d-canvas {
+    position: absolute !important;
+    inset: 0 !important;
     width: 100% !important;
     height: 100% !important;
     display: block;
@@ -746,7 +748,7 @@ button {
 }
 
 /* ==========================================================================
-   右側體感跳舞機核心舞台
+   右側體感跳舞機核心舞臺
    ========================================================================== */
 .dance-stage {
     position: relative;
@@ -1356,7 +1358,7 @@ button {
     gap: 0.45rem;
 }
 
-/* 舞台下方快速控制列 */
+/* 舞臺下方快速控制列 */
 .stage-controls {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -2104,7 +2106,7 @@ button {
 }
 
 /* 2. 標準桌機、筆電與橫向平板（960px ~ 1519px，涵蓋 1440 / 1366 / 1280 / 1024）：
-      - 控制側欄優雅移至下方成為寬敞雙欄卡片，上方由「3D 教練 + 體感舞台」獨享黃金主角位
+      - 控制側欄優雅移至下方成為寬敞雙欄卡片，上方由「3D 教練 + 體感舞臺」獨享黃金主角位
       - 左右保留對稱安全留白，讓左下角吉祥物獨立顯示、絕不遮擋任何招式與控制按鈕！ */
 @media (max-width: 1519px) and (min-width: 960px) {
     .header-inner {
@@ -2163,7 +2165,7 @@ button {
     }
 }
 
-/* 3. 矮螢幕桌機/筆電（如 1280x720、1366x768、1024x768）：收緊垂直間距讓核心舞台一屏完整呈現 */
+/* 3. 矮螢幕桌機/筆電（如 1280x720、1366x768、1024x768）：收緊垂直間距讓核心舞臺一屏完整呈現 */
 @media (max-height: 780px) and (min-width: 960px) {
     .header-inner {
         padding-top: 0.55rem;
@@ -2201,7 +2203,7 @@ button {
 
 /* 4. 豎向平板與中等視窗（<= 959px，含 768x1024）：
       3D 教練自動切換為「左 3D 視窗 + 右口訣與招式」橫向精巧雙欄，大幅縮短垂直高度，
-      讓玩家在平板單頁一屏即可同時看見 3D 教練帶跳與下方體感舞台！ */
+      讓玩家在平板單頁一屏即可同時看見 3D 教練帶跳與下方體感舞臺！ */
 @media (max-width: 959px) {
     .header-inner {
         padding: 0.72rem 1rem;
@@ -2356,7 +2358,7 @@ button {
         gap: 0.35rem 0.48rem;
     }
 
-    /* 手機寬度時 3D 教練採上下緊湊排列，讓 3D 小人擁有完整舞台寬度 */
+    /* 手機寬度時 3D 教練採上下緊湊排列，讓 3D 小人擁有完整舞臺寬度 */
     .coach-body-grid {
         display: flex;
         flex-direction: column;
@@ -2534,14 +2536,15 @@ button {
         min-height: 192px;
     }
 
-    /* 超窄螢幕改 2x3 舞步鈕，確保每顆文字完整不擠壓、觸控舒適 */
+    /* 360px ~ 410px 維持漂亮直觀的 3x3 九宮格方位選單 */
     .coach-move-bar {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.3rem;
     }
 
     .move-chip {
-        font-size: 0.74rem;
-        padding: 0.44rem 0.4rem;
+        font-size: 0.68rem;
+        padding: 0.42rem 0.22rem;
     }
 
     .dance-stage {
@@ -2615,4 +2618,2142 @@ button {
         height: 78vh;
         min-height: 320px;
     }
+}
+
+/* ==========================================================================
+   打地鼠式空間體感舞臺（哪裡亮手腳或身體就放哪裡）
+   ========================================================================== */
+.spatial-stage {
+    position: relative;
+}
+
+.spatial-targets-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 22;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+/* 教學預覽試拍模式：將發光靶點浮升到遮罩上方，直接可點擊或揮手試拍，且背景清晰可見！ */
+.dance-stage.preview-active .spatial-targets-layer {
+    z-index: 46;
+}
+
+.dance-stage.preview-active .fx-canvas {
+    z-index: 47;
+}
+
+.dance-stage.preview-active .stage-overlay {
+    background: rgba(6, 8, 22, 0.28);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    pointer-events: none;
+}
+
+.dance-stage.preview-active #overlay-ready .overlay-icon-ring,
+.dance-stage.preview-active #overlay-ready .overlay-title,
+.dance-stage.preview-active #overlay-ready .overlay-desc {
+    display: none;
+}
+
+.dance-stage.preview-active #overlay-ready .overlay-buttons {
+    pointer-events: auto;
+    position: relative;
+    z-index: 48;
+    margin-top: 0;
+    background: rgba(8, 12, 30, 0.72);
+    padding: 0.55rem 0.78rem;
+    border-radius: 999px;
+    border: 1px solid rgba(0, 240, 255, 0.36);
+    backdrop-filter: blur(8px);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+
+/* 人形站位參考虛線 */
+.body-guide-silhouette {
+    position: absolute;
+    left: 50%;
+    top: 52%;
+    transform: translate(-50%, -50%);
+    z-index: 12;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.45rem;
+    color: rgba(168, 198, 255, 0.24);
+    pointer-events: none;
+    text-align: center;
+    transition: opacity 0.28s ease;
+}
+
+.body-guide-silhouette i {
+    font-size: clamp(6rem, 15vw, 11rem);
+    filter: drop-shadow(0 0 18px rgba(0, 240, 255, 0.14));
+}
+
+.body-guide-silhouette span {
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    background: rgba(8, 12, 30, 0.48);
+    border: 1px dashed rgba(0, 240, 255, 0.26);
+    padding: 0.22rem 0.72rem;
+    border-radius: 999px;
+}
+
+.dance-stage.hide-guide .body-guide-silhouette {
+    opacity: 0;
+}
+
+/* 單一打地鼠空間感應靶點（直接浮現於對應位置） */
+.spatial-target {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%) scale(0.85);
+    width: var(--target-size, 96px);
+    height: var(--target-size, 96px);
+    border-radius: 50%;
+    pointer-events: auto;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.15rem;
+    background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.92) 0%, var(--t-color, #00f0ff) 36%, rgba(8, 12, 30, 0.88) 100%);
+    border: 3px solid var(--t-color, #00f0ff);
+    color: #ffffff;
+    box-shadow:
+        0 0 22px var(--t-color, #00f0ff),
+        0 0 44px color-mix(in srgb, var(--t-color, #00f0ff) 55%, transparent),
+        inset 0 0 18px rgba(255, 255, 255, 0.5);
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.12s ease-out, filter 0.12s ease-out;
+    will-change: transform, opacity;
+}
+
+.spatial-target:hover {
+    filter: brightness(1.16);
+}
+
+.spatial-target.is-preview {
+    animation: previewPulse 1.05s ease-in-out infinite alternate;
+}
+
+@keyframes previewPulse {
+    from { transform: translate(-50%, -50%) scale(0.95); }
+    to   { transform: translate(-50%, -50%) scale(1.08); }
+}
+
+.spatial-target.is-handsup {
+    border-width: 4px;
+    box-shadow:
+        0 0 28px #d946ef,
+        0 0 58px rgba(217, 70, 239, 0.75),
+        inset 0 0 20px rgba(255, 255, 255, 0.7);
+}
+
+.spatial-target.is-freestyle {
+    border-color: #fde047;
+    box-shadow:
+        0 0 26px #ffbe0b,
+        0 0 52px rgba(255, 46, 147, 0.78),
+        inset 0 0 18px rgba(255, 255, 255, 0.75);
+}
+
+.spatial-target i {
+    font-size: calc(var(--target-size, 96px) * 0.34);
+    filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.65));
+    position: relative;
+    z-index: 2;
+}
+
+.spatial-target .target-label {
+    font-size: clamp(0.66rem, 1.15vw, 0.8rem);
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    color: #ffffff;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.92);
+    position: relative;
+    z-index: 2;
+    white-space: nowrap;
+}
+
+/* 縮圈倒數節拍環：隨節拍由大縮小貼合圓心 */
+.target-approach-ring {
+    position: absolute;
+    inset: -5px;
+    border-radius: 50%;
+    border: 3px solid #ffffff;
+    box-shadow: 0 0 14px var(--t-color, #00f0ff);
+    opacity: 0.85;
+    transform: scale(2.1);
+    pointer-events: none;
+    will-change: transform, opacity;
+}
+
+/* 玩家手腳靠近並揮動時的即時感應充能外環 */
+.target-motion-ring {
+    position: absolute;
+    inset: -9px;
+    border-radius: 50%;
+    border: 4px solid #39ff14;
+    opacity: 0;
+    transform: scale(0.95);
+    pointer-events: none;
+    transition: opacity 0.08s ease, transform 0.08s ease;
+}
+
+.spatial-target.motion-charging .target-motion-ring {
+    opacity: 0.95;
+    transform: scale(1.1);
+    box-shadow: 0 0 20px #39ff14;
+}
+
+/* 擊中砰裂消失動畫 */
+.spatial-target.target-hit {
+    pointer-events: none;
+    animation: targetPopHit 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes targetPopHit {
+    0%   { transform: translate(-50%, -50%) scale(1.1); opacity: 1; filter: brightness(2.2); }
+    100% { transform: translate(-50%, -50%) scale(1.85); opacity: 0; filter: brightness(3); }
+}
+
+/* 錯過淡出動畫 */
+.spatial-target.target-miss {
+    pointer-events: none;
+    animation: targetMissFade 0.22s ease-out forwards;
+}
+
+@keyframes targetMissFade {
+    0%   { transform: translate(-50%, -50%) scale(0.95); opacity: 0.8; filter: grayscale(1); }
+    100% { transform: translate(-50%, -50%) scale(0.55); opacity: 0; filter: grayscale(1); }
+}
+
+/* 舞臺下方 4 格簡潔控制列 */
+.stage-controls-simple {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+
+/* 讓「雙手舉高」在手機版依然維持漂亮比例 */
+@media (max-width: 680px) {
+    .stage-controls-simple {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+
+    .body-guide-silhouette i {
+        font-size: 5.8rem;
+    }
+
+    .body-guide-silhouette span {
+        font-size: 0.7rem;
+        padding: 0.18rem 0.56rem;
+    }
+}
+
+/* 極小螢幕也保持 3x3 方位按鈕清晰（若寬度 < 360 再自動降 2 欄） */
+@media (max-width: 350px) {
+    .coach-move-bar {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* ==========================================================================
+   沉浸式街機熱舞艙視覺升級：聚光燈錐、取景框角標、快門閃光與拍照錄影相簿
+   ========================================================================== */
+
+/* 背景緩慢掃動的雙側派對聚光燈光束 */
+.spotlight {
+    position: absolute;
+    top: -12%;
+    width: 34vw;
+    min-width: 240px;
+    height: 120vh;
+    pointer-events: none;
+    opacity: 0.14;
+    filter: blur(28px);
+    transform-origin: top center;
+}
+
+.spotlight-left {
+    left: 6%;
+    background: conic-gradient(from 165deg at 50% 0%, transparent 0deg, #ff2e93 18deg, transparent 36deg);
+    animation: spotSwingLeft 9s ease-in-out infinite alternate;
+}
+
+.spotlight-right {
+    right: 6%;
+    background: conic-gradient(from 165deg at 50% 0%, transparent 0deg, #00f0ff 18deg, transparent 36deg);
+    animation: spotSwingRight 10.5s ease-in-out infinite alternate;
+}
+
+@keyframes spotSwingLeft {
+    from { transform: rotate(-18deg); }
+    to   { transform: rotate(16deg); }
+}
+
+@keyframes spotSwingRight {
+    from { transform: rotate(18deg); }
+    to   { transform: rotate(-16deg); }
+}
+
+/* 相機快門全螢幕白光閃爍 */
+.shutter-flash {
+    position: fixed;
+    inset: 0;
+    z-index: 2200;
+    background: #ffffff;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.shutter-flash.flash-go {
+    animation: shutterBurst 0.36s ease-out forwards;
+}
+
+@keyframes shutterBurst {
+    0%   { opacity: 0.85; }
+    100% { opacity: 0; }
+}
+
+/* 輕量即時提示 Toast 氣泡 */
+.toast-banner {
+    position: fixed;
+    top: 78px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2100;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.62rem 1.25rem;
+    border-radius: 999px;
+    background: rgba(10, 16, 40, 0.94);
+    border: 1.5px solid var(--accent-cyan);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), 0 0 22px rgba(0, 240, 255, 0.35);
+    color: #ffffff;
+    font-size: 0.88rem;
+    font-weight: 800;
+    backdrop-filter: blur(12px);
+    animation: toastSlideIn 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.toast-banner i {
+    color: var(--accent-cyan);
+}
+
+@keyframes toastSlideIn {
+    from { opacity: 0; transform: translate(-50%, -14px) scale(0.95); }
+    to   { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+/* Header 拍照、錄影與相簿快捷膠囊按鈕 */
+.action-btn {
+    position: relative;
+}
+
+.action-btn.btn-photo {
+    background: linear-gradient(135deg, rgba(0, 240, 255, 0.2), rgba(56, 189, 248, 0.22));
+    border-color: rgba(0, 240, 255, 0.48);
+}
+
+.action-btn.btn-record {
+    background: linear-gradient(135deg, rgba(255, 77, 109, 0.2), rgba(255, 46, 147, 0.22));
+    border-color: rgba(255, 77, 109, 0.52);
+}
+
+.action-btn.btn-record.recording-active,
+.ctrl-btn-record.recording-active {
+    background: linear-gradient(135deg, #e11d48, #ff2e93) !important;
+    border-color: #fda4af !important;
+    color: #ffffff !important;
+    box-shadow: 0 0 22px rgba(244, 63, 94, 0.65);
+    animation: recBtnPulse 1.1s ease-in-out infinite alternate;
+}
+
+@keyframes recBtnPulse {
+    from { filter: brightness(1); }
+    to   { filter: brightness(1.22); }
+}
+
+.action-btn.btn-gallery {
+    background: linear-gradient(135deg, rgba(157, 78, 221, 0.26), rgba(217, 70, 239, 0.2));
+    border-color: rgba(192, 132, 252, 0.5);
+}
+
+.count-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--accent-pink);
+    color: #ffffff;
+    font-family: var(--font-display);
+    font-size: 0.68rem;
+    font-weight: 800;
+    box-shadow: 0 0 10px rgba(255, 46, 147, 0.7);
+}
+
+/* 舞臺四角賽博街機取景框 Viewfinder Corners */
+.vf-corner {
+    position: absolute;
+    width: 22px;
+    height: 22px;
+    z-index: 28;
+    pointer-events: none;
+    border-color: rgba(0, 240, 255, 0.65);
+    border-style: solid;
+    border-width: 0;
+    filter: drop-shadow(0 0 6px rgba(0, 240, 255, 0.6));
+}
+
+.vf-tl { top: 10px; left: 10px; border-top-width: 3px; border-left-width: 3px; border-top-left-radius: 6px; }
+.vf-tr { top: 10px; right: 10px; border-top-width: 3px; border-right-width: 3px; border-top-right-radius: 6px; }
+.vf-bl { bottom: 10px; left: 10px; border-bottom-width: 3px; border-left-width: 3px; border-bottom-left-radius: 6px; }
+.vf-br { bottom: 10px; right: 10px; border-bottom-width: 3px; border-right-width: 3px; border-bottom-right-radius: 6px; }
+
+/* 舞臺右上角 REC 錄影中提示膠囊 */
+.rec-indicator {
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    z-index: 49;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    padding: 0.28rem 0.72rem;
+    border-radius: 999px;
+    background: rgba(15, 6, 18, 0.85);
+    border: 1.5px solid #fb7185;
+    box-shadow: 0 0 18px rgba(244, 63, 94, 0.55);
+    font-family: var(--font-display);
+    font-size: 0.76rem;
+    font-weight: 800;
+    color: #ffe4e6;
+    pointer-events: none;
+}
+
+.rec-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #f43f5e;
+    box-shadow: 0 0 10px #f43f5e;
+    animation: recBlink 0.9s infinite alternate;
+}
+
+@keyframes recBlink {
+    from { opacity: 1; }
+    to   { opacity: 0.25; }
+}
+
+/* 舞臺下方 4 格精簡演出控制甲板 */
+.stage-controls-deck {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.55rem;
+}
+
+.ctrl-btn-photo {
+    background: linear-gradient(135deg, rgba(0, 240, 255, 0.16), rgba(56, 189, 248, 0.16));
+    border-color: rgba(0, 240, 255, 0.45);
+    color: #d8fbff;
+}
+
+.ctrl-btn-record {
+    background: linear-gradient(135deg, rgba(255, 77, 109, 0.18), rgba(255, 46, 147, 0.16));
+    border-color: rgba(255, 77, 109, 0.48);
+    color: #ffe4ec;
+}
+
+/* 精彩留念相簿 Modal */
+.gallery-card {
+    max-width: 780px;
+}
+
+.gallery-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-right: 42px;
+    flex-wrap: wrap;
+}
+
+.gallery-subtitle {
+    font-size: 0.86rem;
+    color: var(--text-secondary);
+    margin-top: -0.55rem;
+}
+
+.mini-danger-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.34rem 0.75rem;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: #fecdd3;
+    background: rgba(244, 63, 94, 0.18);
+    border: 1px solid rgba(244, 63, 94, 0.45);
+    transition: all var(--transition-fast);
+}
+
+.mini-danger-btn:hover {
+    background: rgba(244, 63, 94, 0.38);
+}
+
+.gallery-empty {
+    padding: 2.2rem 1rem;
+    border-radius: 16px;
+    border: 1.5px dashed rgba(0, 240, 255, 0.28);
+    background: rgba(255, 255, 255, 0.03);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.55rem;
+    text-align: center;
+    color: var(--text-secondary);
+}
+
+.gallery-empty i {
+    font-size: 2.4rem;
+    color: var(--accent-cyan);
+    opacity: 0.75;
+}
+
+.gallery-empty p {
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--text-primary);
+}
+
+.gallery-empty span {
+    font-size: 0.84rem;
+}
+
+.gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.9rem;
+    max-height: 52vh;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.media-item-card {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(0, 240, 255, 0.24);
+    border-radius: 14px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: transform var(--transition-fast), border-color var(--transition-fast);
+}
+
+.media-item-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--accent-cyan);
+}
+
+.media-preview-box {
+    position: relative;
+    aspect-ratio: 4 / 3;
+    background: #060916;
+    overflow: hidden;
+}
+
+.media-preview-box img,
+.media-preview-box video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.media-type-pill {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.16rem 0.55rem;
+    border-radius: 999px;
+    background: rgba(6, 10, 28, 0.82);
+    border: 1px solid rgba(0, 240, 255, 0.45);
+    font-size: 0.7rem;
+    font-weight: 800;
+    color: #ffffff;
+}
+
+.media-type-pill.is-video {
+    border-color: rgba(255, 77, 109, 0.65);
+    color: #ffe4e6;
+}
+
+.media-item-footer {
+    padding: 0.62rem 0.78rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.media-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+    min-width: 0;
+}
+
+.media-meta strong {
+    font-size: 0.82rem;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.media-meta span {
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+}
+
+.media-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.36rem;
+    flex-shrink: 0;
+}
+
+.media-act-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.86rem;
+    background: rgba(0, 240, 255, 0.16);
+    border: 1px solid rgba(0, 240, 255, 0.42);
+    color: #e6fbff;
+    text-decoration: none;
+    transition: all var(--transition-fast);
+}
+
+.media-act-btn:hover {
+    background: rgba(0, 240, 255, 0.34);
+    transform: scale(1.06);
+}
+
+.media-act-btn.act-del {
+    background: rgba(244, 63, 94, 0.14);
+    border-color: rgba(244, 63, 94, 0.4);
+    color: #fecdd3;
+}
+
+.media-act-btn.act-del:hover {
+    background: rgba(244, 63, 94, 0.36);
+}
+
+/* 強化 HUD 卡片立體發光層次 */
+.hud-card {
+    position: relative;
+    overflow: hidden;
+    transition: transform var(--transition-fast), border-color var(--transition-fast);
+}
+
+.hud-card::after {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(0, 240, 255, 0.55), transparent);
+    opacity: 0.65;
+}
+
+.hud-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(0, 240, 255, 0.42);
+}
+
+/* 響應式微調：拍照錄影與相簿按鈕在平板與手機上保持俐落整齊 */
+@media (max-width: 1120px) {
+    .header-actions {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+    }
+
+    .stage-controls-deck {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 680px) {
+    .header-actions {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 0.36rem;
+    }
+
+    .header-actions .btn-camera {
+        grid-column: 1 / -1;
+    }
+
+    .header-actions .action-btn {
+        padding: 0.42rem 0.25rem;
+        font-size: 0.74rem;
+        min-height: 38px;
+        gap: 0.28rem;
+        white-space: nowrap;
+    }
+
+    .header-actions .btn-icon-only {
+        width: 100%;
+    }
+
+    .header-actions .btn-gallery .count-badge {
+        position: absolute;
+        top: -5px;
+        right: -3px;
+        min-width: 17px;
+        height: 17px;
+        font-size: 0.6rem;
+        padding: 0 4px;
+    }
+
+    .stage-controls-deck {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .gallery-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .toast-banner {
+        top: auto;
+        bottom: 92px;
+        max-width: calc(100vw - 28px);
+        font-size: 0.8rem;
+    }
+}
+
+/* ==========================================================================
+   舞臺放大與零溢位零遮擋最終排版校正
+   （徹底消除左側 3D 教練面板內容超過固定高度而壓到下方按鈕的問題，
+     並讓右側打地鼠跳舞主畫面大幅加寬加高）
+   ========================================================================== */
+
+/* 讓左右兩欄自然等高，由內容完整撐開，絕不溢位遮擋下方控制列 */
+.stage-arena {
+    display: grid;
+    grid-template-columns: minmax(300px, 31%) minmax(0, 1fr);
+    gap: 1rem;
+    align-items: stretch;
+}
+
+.coach-3d-panel {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.coach-body-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.62rem;
+}
+
+.coach-3d-viewport {
+    flex: 1 1 280px;
+    min-height: 260px;
+    height: auto;
+}
+
+.coach-controls-stack {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+/* 大幅放大右側跳舞主畫面（高度隨視窗舒展，寬度佔約 69%） */
+.dance-stage {
+    height: 100% !important;
+    min-height: clamp(540px, 72vh, 760px) !important;
+    max-height: none !important;
+}
+
+/* 控制甲板永遠位於上方雙欄自然結束之後，保留充足間距 */
+.stage-controls-deck {
+    position: relative;
+    z-index: 30;
+    margin-top: 0.15rem;
+}
+
+/* 超寬螢幕（>= 1520px）：左側 3D 教練維持俐落比例，右側跳舞畫面超寬敞 */
+@media (min-width: 1520px) {
+    .main-layout {
+        max-width: 1620px;
+        grid-template-columns: minmax(0, 1fr) 310px;
+    }
+
+    .stage-arena {
+        grid-template-columns: minmax(310px, 32%) minmax(0, 1fr);
+    }
+
+    .dance-stage {
+        min-height: clamp(590px, 74vh, 800px) !important;
+    }
+}
+
+/* 桌機與筆電（960px ~ 1519px）：舞臺獨享滿版寬度，左右只留給左下角吉祥物最小必要空間 */
+@media (max-width: 1519px) and (min-width: 960px) {
+    .header-inner {
+        padding-inline: 1.5rem;
+    }
+
+    .main-layout {
+        max-width: 100%;
+        padding: 0.85rem 1.4rem 1.8rem clamp(5.2rem, 6vw, 5.8rem);
+    }
+
+    .stage-arena {
+        grid-template-columns: minmax(295px, 30%) minmax(0, 1fr);
+    }
+
+    .dance-stage {
+        min-height: clamp(520px, 68vh, 720px) !important;
+    }
+
+    .coach-3d-viewport {
+        min-height: 235px;
+    }
+}
+
+/* 豎向平板（681px ~ 959px）：左 3D + 右口訣橫排，下方跳舞畫面一樣超大好揮 */
+@media (max-width: 959px) {
+    .stage-arena {
+        grid-template-columns: 1fr;
+        gap: 0.9rem;
+    }
+
+    .coach-body-grid {
+        display: grid;
+        grid-template-columns: minmax(200px, 40%) minmax(0, 1fr);
+        gap: 0.75rem;
+    }
+
+    .coach-3d-viewport {
+        min-height: 230px;
+        height: 100%;
+    }
+
+    .dance-stage {
+        min-height: clamp(460px, 62vh, 620px) !important;
+    }
+}
+
+/* 手機裝置（<= 680px）：垂直單欄，跳舞畫面加大至 430px~540px，絕無溢位 */
+@media (max-width: 680px) {
+    .coach-body-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 0.55rem;
+    }
+
+    .coach-3d-viewport {
+        flex: none;
+        height: 215px;
+        min-height: 215px;
+    }
+
+    .dance-stage {
+        min-height: clamp(420px, 58vh, 540px) !important;
+    }
+}
+
+/* 極小手機（<= 410px） */
+@media (max-width: 410px) {
+    .coach-3d-viewport {
+        height: 195px;
+        min-height: 195px;
+    }
+
+    .dance-stage {
+        min-height: 390px !important;
+    }
+}
+
+/* ==========================================================================
+   極致最大化舞臺模式（省下四周介面空間，讓跳舞畫面震撼滿版！）
+   ========================================================================== */
+
+/* 1. 頂部導覽列超薄緊緻化（桌機高度 ~50px） */
+.site-header .header-inner {
+    max-width: 100%;
+    padding: 0.42rem 0.9rem;
+    gap: 0.6rem;
+}
+
+.brand-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    font-size: 1.18rem;
+}
+
+.site-title {
+    font-size: clamp(1.08rem, 1.8vw, 1.38rem);
+}
+
+.site-subtitle {
+    display: none;
+}
+
+.header-actions {
+    gap: 0.4rem;
+}
+
+.header-actions .action-btn {
+    padding: 0.36rem 0.72rem;
+    min-height: 34px;
+    font-size: 0.8rem;
+}
+
+.header-actions .btn-icon-only {
+    width: 34px;
+    padding: 0;
+}
+
+/* 2. 釋放主內容區四周留白，極大化可視面積 */
+.main-layout {
+    max-width: 100% !important;
+    padding: 0.5rem 0.75rem 1.4rem !important;
+    gap: 0.7rem !important;
+}
+
+.arcade-section {
+    gap: 0.48rem !important;
+}
+
+/* 3. HUD 分數列大幅壓扁瘦身，省下大量垂直空間 */
+.hud-bar {
+    gap: 0.42rem;
+}
+
+.hud-card {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    padding: 0.34rem 0.72rem !important;
+    border-radius: 11px !important;
+    gap: 0.5rem;
+}
+
+.hud-label {
+    font-size: 0.7rem !important;
+    white-space: nowrap;
+}
+
+.hud-value {
+    font-size: 1.05rem !important;
+    line-height: 1.1;
+}
+
+.groove-track {
+    width: 110px !important;
+    max-width: 48%;
+    height: 10px !important;
+    margin-top: 0 !important;
+}
+
+/* 4. 歌曲進度條極簡化（緊湊單列） */
+.song-progress-bar {
+    padding: 0.3rem 0.75rem !important;
+    gap: 0.28rem !important;
+    border-radius: 11px !important;
+}
+
+.song-meta {
+    font-size: 0.74rem !important;
+    gap: 0.35rem;
+}
+
+.progress-track {
+    height: 5px !important;
+}
+
+/* 5. 左側 3D 教練面板俐落收窄，把最大寬度全留給跳舞畫面！ */
+@media (min-width: 960px) {
+    .main-layout {
+        grid-template-columns: 1fr !important;
+    }
+
+    .stage-arena {
+        grid-template-columns: 262px minmax(0, 1fr) !important;
+        gap: 0.65rem !important;
+    }
+
+    .coach-3d-panel {
+        padding: 0.58rem !important;
+        gap: 0.42rem !important;
+        border-radius: 16px !important;
+    }
+
+    .coach-3d-viewport {
+        min-height: 230px !important;
+        flex: 1 1 auto !important;
+    }
+
+    .coach-cue-box {
+        padding: 0.38rem 0.55rem !important;
+    }
+
+    .cue-move-title {
+        font-size: 0.78rem !important;
+    }
+
+    .cue-move-desc {
+        font-size: 0.68rem !important;
+        line-height: 1.35 !important;
+    }
+
+    .coach-move-bar {
+        gap: 0.28rem !important;
+    }
+
+    .move-chip {
+        padding: 0.32rem 0.18rem !important;
+        font-size: 0.66rem !important;
+        min-height: 30px !important;
+        gap: 0.22rem !important;
+    }
+
+    .coach-demo-btn {
+        padding: 0.4rem 0.55rem !important;
+        font-size: 0.74rem !important;
+        min-height: 34px !important;
+    }
+
+    /* 跳舞主畫面震撼最大化：一屏幾乎滿版！ */
+    .dance-stage {
+        min-height: calc(100vh - 186px) !important;
+        height: calc(100vh - 186px) !important;
+        border-radius: 16px !important;
+    }
+
+    /* 下方控制甲板超俐落貼合 */
+    .stage-controls-deck .ctrl-btn {
+        padding: 0.44rem 0.6rem !important;
+        min-height: 36px !important;
+        font-size: 0.78rem !important;
+    }
+
+    /* 側欄卡片（選歌 / 體感設定 / 統計）在下方寬敞 3 欄整齊排列 */
+    .control-sidebar {
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 0.75rem !important;
+    }
+
+    .stats-card {
+        grid-column: auto !important;
+    }
+
+    .judge-stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+
+    /* 吉祥物精巧停在角落不搶戲、依然隨時可懸停抖動與拖曳 */
+    .mascot-widget {
+        width: 70px !important;
+        left: 8px !important;
+        bottom: 8px !important;
+    }
+}
+
+/* 超寬螢幕（>= 1520px）下右側舞臺再更大更爽 */
+@media (min-width: 1520px) {
+    .stage-arena {
+        grid-template-columns: 290px minmax(0, 1fr) !important;
+    }
+
+    .dance-stage {
+        min-height: calc(100vh - 182px) !important;
+        height: calc(100vh - 182px) !important;
+    }
+}
+
+/* 手機與窄平板維持清楚好按的直向操作比例 */
+@media (max-width: 959px) {
+    .main-layout {
+        padding: 0.5rem 0.55rem 1.2rem !important;
+    }
+
+    .hud-card {
+        flex-direction: column !important;
+        align-items: flex-start !important;
+        padding: 0.42rem 0.62rem !important;
+    }
+
+    .groove-track {
+        width: 100% !important;
+        max-width: 100%;
+    }
+}
+
+/* ==========================================================================
+   UI/UX 專家級升級：動態霓虹填色滑桿 + 無邊界全息沉浸式舞臺架構
+   ========================================================================== */
+
+/* 1. 動態霓虹漸層填色滑桿（解決原本左側軌道灰白未填色問題） */
+.neon-slider {
+    --slider-pct: 50%;
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 9px;
+    border-radius: 999px;
+    background: linear-gradient(
+        90deg,
+        #ff2e93 0%,
+        #9d4edd calc(var(--slider-pct) * 0.55),
+        #00f0ff var(--slider-pct),
+        rgba(255, 255, 255, 0.14) var(--slider-pct),
+        rgba(255, 255, 255, 0.14) 100%
+    );
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 10px rgba(0, 240, 255, 0.18);
+    outline: none;
+    cursor: pointer;
+    transition: box-shadow 0.2s ease;
+}
+
+.neon-slider:hover {
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 16px rgba(0, 240, 255, 0.4);
+}
+
+.neon-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 21px;
+    height: 21px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #ffffff 0%, #7ef8ff 55%, #00d4ff 100%);
+    border: 2.5px solid #ffffff;
+    box-shadow: 0 0 0 3px rgba(0, 240, 255, 0.22), 0 0 16px #00f0ff;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.neon-slider::-webkit-slider-thumb:hover {
+    transform: scale(1.16);
+    box-shadow: 0 0 0 5px rgba(0, 240, 255, 0.3), 0 0 22px #00f0ff;
+}
+
+.neon-slider::-moz-range-track {
+    height: 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+}
+
+.neon-slider::-moz-range-progress {
+    height: 9px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #ff2e93 0%, #9d4edd 50%, #00f0ff 100%);
+}
+
+.neon-slider::-moz-range-thumb {
+    width: 21px;
+    height: 21px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #ffffff 0%, #7ef8ff 55%, #00d4ff 100%);
+    border: 2.5px solid #ffffff;
+    box-shadow: 0 0 0 3px rgba(0, 240, 255, 0.22), 0 0 16px #00f0ff;
+}
+
+/* 2. 跳脫「矩形框線堆疊」：HUD 融合為一條連貫通透的全息玻璃儀表條 */
+.hud-bar {
+    background: rgba(11, 15, 36, 0.62);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(130, 165, 255, 0.18);
+    border-radius: 999px;
+    padding: 0.24rem 0.45rem;
+    gap: 0 !important;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+
+.hud-card {
+    background: transparent !important;
+    border: none !important;
+    border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    padding: 0.28rem 0.9rem !important;
+}
+
+.hud-card:last-child {
+    border-right: none !important;
+}
+
+.hud-card::after {
+    display: none !important;
+}
+
+/* 歌曲進度條改為無框纖細光軌，消除視覺雜訊 */
+.song-progress-bar {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0.1rem 0.55rem 0.15rem !important;
+}
+
+.progress-track {
+    height: 4px !important;
+    background: rgba(255, 255, 255, 0.1) !important;
+}
+
+/* 3. 無邊界全息舞臺美學：降低粗硬外框存在感，強化內部聚光與立體景深 */
+.dance-stage {
+    border: 1px solid rgba(0, 240, 255, 0.26) !important;
+    box-shadow:
+        0 24px 64px rgba(0, 0, 0, 0.62),
+        inset 0 0 80px rgba(0, 240, 255, 0.07) !important;
+    background:
+        radial-gradient(ellipse at 50% 48%, rgba(28, 38, 92, 0.52) 0%, rgba(7, 10, 24, 0.94) 68%, rgba(4, 6, 16, 0.98) 100%) !important;
+}
+
+/* 4. 3D 教練玻璃化與一鍵「精簡全息領舞角窗（.is-compact）」模式 */
+.coach-3d-panel {
+    background: linear-gradient(180deg, rgba(16, 20, 48, 0.72) 0%, rgba(8, 10, 26, 0.86) 100%) !important;
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(157, 78, 221, 0.34) !important;
+    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.45) !important;
+}
+
+.coach-3d-panel.is-compact .coach-controls-stack,
+.coach-3d-panel.is-compact .coach-status-tag,
+.coach-3d-panel.is-compact .coach-orbit-hint,
+.coach-3d-panel.is-compact #btn-coach-slow,
+.coach-3d-panel.is-compact #btn-coach-orbit {
+    display: none !important;
+}
+
+.coach-3d-panel.is-compact .coach-3d-viewport {
+    min-height: 220px !important;
+    max-height: 320px !important;
+    flex: 0 0 260px !important;
+    border-color: rgba(0, 240, 255, 0.22);
+}
+
+.coach-3d-panel.is-compact {
+    align-self: start !important;
+}
+
+@media (min-width: 960px) {
+    .stage-arena:has(.coach-3d-panel.is-compact) {
+        grid-template-columns: 184px minmax(0, 1fr) !important;
+    }
+
+    /* 下方控制甲板升級為懸浮式俐落膠囊條 */
+    .stage-controls-deck {
+        width: fit-content;
+        max-width: 100%;
+        margin: 0.2rem auto 0;
+        padding: 0.28rem 0.38rem;
+        border-radius: 999px;
+        background: rgba(11, 15, 36, 0.72);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid rgba(120, 155, 255, 0.2);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+        display: flex !important;
+        align-items: center;
+        justify-content: center;
+        gap: 0.36rem;
+    }
+
+    .stage-controls-deck .ctrl-btn {
+        border-radius: 999px !important;
+        padding: 0.42rem 0.95rem !important;
+        border-color: transparent !important;
+        background: rgba(255, 255, 255, 0.04);
+    }
+
+    .stage-controls-deck .ctrl-btn-photo {
+        background: rgba(0, 240, 255, 0.16) !important;
+        border-color: rgba(0, 240, 255, 0.36) !important;
+    }
+
+    .stage-controls-deck .ctrl-btn-record {
+        background: rgba(255, 77, 109, 0.18) !important;
+        border-color: rgba(255, 77, 109, 0.4) !important;
+    }
+}
+
+/* 5. 下方 Bento 卡片更現代通透 */
+.control-sidebar .panel-card {
+    background: linear-gradient(155deg, rgba(16, 22, 52, 0.76), rgba(9, 12, 30, 0.88));
+    border: 1px solid rgba(120, 155, 255, 0.2);
+    border-radius: 20px;
+}
+
+@media (max-width: 959px) {
+    .hud-bar {
+        border-radius: 16px;
+        padding: 0.35rem;
+    }
+
+    .hud-card {
+        border-right: none !important;
+    }
+}
+
+/* ==========================================================================
+   YouTube 音樂搜尋、迷你播放器與跟拍測速（Tap Tempo）樣式
+   ========================================================================== */
+.yt-search-box {
+    border-top: 1px dashed rgba(255, 255, 255, 0.14);
+    padding-top: 0.72rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.yt-box-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: #ffe4e6;
+}
+
+.yt-box-title .fa-youtube {
+    color: #ff4d4f;
+    margin-right: 0.3rem;
+}
+
+.yt-status-tag {
+    font-size: 0.68rem;
+    padding: 0.1rem 0.48rem;
+    border-radius: 999px;
+    background: rgba(46, 229, 157, 0.18);
+    color: #6effc8;
+    border: 1px solid rgba(46, 229, 157, 0.45);
+}
+
+.yt-search-form {
+    display: flex;
+    gap: 0.42rem;
+}
+
+.yt-search-input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.48rem 0.72rem;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(0, 0, 0, 0.32);
+    color: var(--text-primary);
+    font-size: 0.8rem;
+    outline: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.yt-search-input:focus {
+    border-color: #ff4d4f;
+    box-shadow: 0 0 12px rgba(255, 77, 79, 0.3);
+}
+
+.yt-search-btn {
+    width: 38px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #e11d48, #ff4d4f);
+    color: #ffffff;
+    font-size: 0.88rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.yt-search-btn:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.12);
+}
+
+.yt-quick-picks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.32rem;
+}
+
+.yt-quick-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    padding: 0.24rem 0.56rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--text-secondary);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    transition: all 0.16s ease;
+}
+
+.yt-quick-chip i {
+    color: #ff4d4f;
+    font-size: 0.62rem;
+}
+
+.yt-quick-chip:hover {
+    color: #ffffff;
+    border-color: #ff4d4f;
+    background: rgba(255, 77, 79, 0.18);
+}
+
+.yt-results-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.38rem;
+    max-height: 210px;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.yt-result-item {
+    width: 100%;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.36rem;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    transition: all 0.16s ease;
+}
+
+.yt-result-item:hover {
+    border-color: #ff4d4f;
+    background: rgba(255, 77, 79, 0.15);
+}
+
+.yt-result-item img {
+    width: 68px;
+    height: 40px;
+    object-fit: cover;
+    border-radius: 6px;
+    flex-shrink: 0;
+}
+
+.yt-res-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+}
+
+.yt-res-meta strong {
+    font-size: 0.76rem;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.yt-res-meta span {
+    font-size: 0.68rem;
+    color: var(--text-secondary);
+}
+
+.yt-fallback-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.42rem;
+    padding: 0.46rem 0.65rem;
+    border-radius: 9px;
+    text-decoration: none;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #ffe4e6;
+    background: rgba(255, 77, 79, 0.16);
+    border: 1px solid rgba(255, 77, 79, 0.42);
+}
+
+.yt-player-wrap {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 11px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 77, 79, 0.45);
+    background: #000000;
+}
+
+.yt-player-wrap iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+}
+
+/* 跟拍測速 Tap Tempo 按鈕 */
+.tap-tempo-row {
+    margin-top: 0.25rem;
+}
+
+.tap-tempo-btn {
+    width: 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.46rem 0.75rem;
+    border-radius: 10px;
+    font-size: 0.8rem;
+    font-weight: 800;
+    color: #ffffff;
+    background: linear-gradient(135deg, rgba(255, 46, 147, 0.26), rgba(0, 240, 255, 0.22));
+    border: 1.5px solid rgba(0, 240, 255, 0.45);
+    transition: transform 0.08s ease, box-shadow 0.15s ease;
+}
+
+.tap-tempo-btn:hover {
+    box-shadow: 0 0 16px rgba(0, 240, 255, 0.35);
+}
+
+.tap-tempo-btn.tap-pulse {
+    animation: tapTempoBeat 0.22s ease-out;
+}
+
+@keyframes tapTempoBeat {
+    0%   { transform: scale(0.95); filter: brightness(1.5); }
+    100% { transform: scale(1); filter: brightness(1); }
+}
+
+/* ==========================================================================
+   右側滑出式全息玻璃控制抽屜（Studio Drawer）
+   兼顧「100% 最大化跳舞主畫面」與「隨時一鍵直觀調整，免上下捲動！」
+   ========================================================================== */
+.action-btn.btn-drawer {
+    background: linear-gradient(135deg, rgba(0, 240, 255, 0.2), rgba(157, 78, 221, 0.26));
+    border-color: rgba(0, 240, 255, 0.5);
+}
+
+.action-btn.btn-drawer.active {
+    background: linear-gradient(135deg, rgba(0, 240, 255, 0.42), rgba(157, 78, 221, 0.45));
+    border-color: #00f0ff;
+    box-shadow: 0 0 18px rgba(0, 240, 255, 0.45);
+}
+
+.ctrl-btn-drawer {
+    background: linear-gradient(135deg, rgba(0, 240, 255, 0.16), rgba(157, 78, 221, 0.2)) !important;
+    border-color: rgba(0, 240, 255, 0.42) !important;
+    color: #e0faff !important;
+}
+
+/* 抽屜本體：預設優雅隱藏於右側視窗外，完全不佔用舞臺空間！ */
+.control-sidebar.studio-drawer {
+    position: fixed !important;
+    top: 56px;
+    right: 0;
+    bottom: 0;
+    width: min(370px, 92vw);
+    z-index: 1650;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0.72rem !important;
+    padding: 0.95rem 0.95rem 1.25rem;
+    background: linear-gradient(180deg, rgba(12, 16, 40, 0.92) 0%, rgba(7, 10, 26, 0.96) 100%);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border-left: 1.5px solid rgba(0, 240, 255, 0.36);
+    box-shadow: -16px 0 48px rgba(0, 0, 0, 0.62);
+    transform: translateX(104%);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+    overflow: hidden;
+}
+
+.control-sidebar.studio-drawer.is-open {
+    transform: translateX(0);
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.drawer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    flex-shrink: 0;
+}
+
+.drawer-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 1rem;
+    font-weight: 900;
+    color: #ffffff;
+}
+
+.drawer-title i {
+    color: var(--accent-cyan);
+}
+
+.drawer-close-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+    background: rgba(255, 255, 255, 0.08);
+    transition: all 0.16s ease;
+}
+
+.drawer-close-btn:hover {
+    color: #ffffff;
+    background: rgba(255, 46, 147, 0.35);
+    transform: rotate(90deg);
+}
+
+/* 三頁籤膠囊列 */
+.drawer-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.34rem;
+    padding: 0.26rem;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    flex-shrink: 0;
+}
+
+.drawer-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.34rem;
+    padding: 0.44rem 0.35rem;
+    border-radius: 9px;
+    font-size: 0.78rem;
+    font-weight: 800;
+    color: var(--text-secondary);
+    transition: all 0.18s ease;
+    white-space: nowrap;
+}
+
+.drawer-tab:hover {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.drawer-tab.active {
+    color: #ffffff;
+    background: linear-gradient(135deg, rgba(0, 240, 255, 0.3), rgba(157, 78, 221, 0.36));
+    box-shadow: 0 0 14px rgba(0, 240, 255, 0.28);
+}
+
+.drawer-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.drawer-pane {
+    display: none !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0.25rem 0.1rem !important;
+}
+
+.drawer-pane.active {
+    display: flex !important;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+/* 拿掉下方三欄卡片後，舞臺下方緊接清爽頁尾，整頁零多餘捲動 */
+.main-layout {
+    padding-bottom: 0.9rem !important;
+}
+
+.site-footer {
+    padding: 1.05rem 1.25rem 1.25rem;
+}
+
+/* 手機與窄螢幕：抽屜自動變身為超順手的「底部滑出式面板（Bottom Sheet）」 */
+@media (max-width: 680px) {
+    .control-sidebar.studio-drawer {
+        top: auto;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100%;
+        height: 76vh;
+        border-left: none;
+        border-top: 2px solid rgba(0, 240, 255, 0.45);
+        border-radius: 22px 22px 0 0;
+        transform: translateY(104%);
+    }
+
+    .control-sidebar.studio-drawer.is-open {
+        transform: translateY(0);
+    }
+
+    .header-actions {
+        grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    }
+
+    .header-actions .btn-camera {
+        grid-column: 1 / -1;
+    }
+
+    .header-actions .action-btn .btn-label {
+        font-size: 0.66rem;
+    }
+
+    /* 手機版 Header 6 顆工具鍵採圖示優先極簡排列（保留開啟鏡頭文字），完全不擁擠溢位 */
+    .header-actions .action-btn:not(.btn-camera) .btn-label {
+        display: none;
+    }
+
+    .header-actions .action-btn:not(.btn-camera) {
+        padding: 0.45rem 0;
+        font-size: 0.96rem;
+    }
+}
+
+/* ==========================================================================
+   合併式單排超薄全息儀表條（Unified HUD Strip）
+   將原本兩排資訊與進度條濃縮為一條高效率儀表膠囊，再省下 ~46px 給舞臺！
+   ========================================================================== */
+.unified-hud-strip {
+    position: relative;
+    overflow: hidden;
+    border-radius: 14px;
+    background: rgba(11, 15, 36, 0.72);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(130, 165, 255, 0.22);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.uhud-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.4rem 0.9rem;
+    flex-wrap: wrap;
+}
+
+.uhud-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+
+.uhud-meta .song-badge {
+    font-size: 0.84rem;
+    font-weight: 800;
+    max-width: 240px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.uhud-stats {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-wrap: wrap;
+}
+
+.uhud-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.1rem 0.7rem;
+    border-right: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.uhud-item:last-child {
+    border-right: none;
+    padding-right: 0.1rem;
+}
+
+.uhud-item .hud-label {
+    font-size: 0.72rem;
+    white-space: nowrap;
+}
+
+.uhud-item .hud-value {
+    font-size: 1rem !important;
+    line-height: 1;
+}
+
+.uhud-body-pct {
+    font-family: var(--font-display);
+    color: #e879f9;
+    font-size: 0.7rem;
+    margin-left: 0.15rem;
+}
+
+.uhud-item .groove-track {
+    width: 82px !important;
+    max-width: none !important;
+    height: 8px !important;
+    margin-top: 0 !important;
+}
+
+/* 進度光條直接嵌在儀表膠囊條最底緣 */
+.uhud-progress {
+    width: 100%;
+    height: 3.5px !important;
+    border-radius: 0 !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+}
+
+/* 桌機再將釋放出來的高度直接加給跳舞大舞臺！ */
+@media (min-width: 960px) {
+    .dance-stage {
+        min-height: calc(100vh - 156px) !important;
+        height: calc(100vh - 156px) !important;
+    }
+}
+
+/* 手機與窄螢幕優雅換行對齊 */
+@media (max-width: 780px) {
+    .uhud-row {
+        padding: 0.44rem 0.65rem;
+        gap: 0.36rem;
+    }
+
+    .uhud-stats {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .uhud-item {
+        padding: 0.08rem 0.4rem;
+        border-right: none;
+        gap: 0.28rem;
+    }
+
+    .uhud-item .groove-track {
+        width: 58px !important;
+    }
+}
+
+/* ==========================================================================
+   演出控制併入單排儀表條（徹底移除底部膠囊列，舞臺高度衝上 780px+！）
+   ========================================================================== */
+.uhud-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    padding: 0.16rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.uhud-ctrl-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.26rem 0.62rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    background: transparent;
+    border: 1px solid transparent;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+}
+
+.uhud-ctrl-btn:hover:not(:disabled) {
+    background: rgba(0, 240, 255, 0.18);
+    border-color: rgba(0, 240, 255, 0.45);
+}
+
+.uhud-ctrl-btn:disabled {
+    opacity: 0.36;
+    cursor: not-allowed;
+}
+
+.uhud-ctrl-btn[aria-pressed="true"] {
+    color: #b8faff;
+    background: rgba(0, 240, 255, 0.14);
+}
+
+/* 桌機徹底釋放底部空間，舞臺高度直接衝滿螢幕！ */
+@media (min-width: 960px) {
+    .dance-stage {
+        min-height: calc(100vh - 116px) !important;
+        height: calc(100vh - 116px) !important;
+    }
+
+    .coach-3d-panel {
+        min-height: calc(100vh - 116px) !important;
+    }
+}
+
+@media (max-width: 1180px) {
+    .uhud-row {
+        justify-content: space-between;
+        gap: 0.4rem 0.65rem;
+    }
+}
+
+@media (max-width: 780px) {
+    .uhud-controls {
+        width: 100%;
+        justify-content: space-around;
+    }
+
+    .uhud-ctrl-btn {
+        flex: 1;
+        justify-content: center;
+        padding: 0.3rem 0.4rem;
+    }
+}
+
+/* ==========================================================================
+   抽屜兩頁籤精簡 + 底部常駐極簡戰績條（免多點頁籤，隨時一眼看見戰績！）
+   ========================================================================== */
+.drawer-tabs-duo {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+}
+
+.drawer-mini-stats {
+    flex-shrink: 0;
+    padding: 0.62rem 0.72rem;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid rgba(130, 165, 255, 0.2);
+    display: flex;
+    flex-direction: column;
+    gap: 0.48rem;
+}
+
+.dms-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.75rem;
+    font-weight: 800;
+    color: var(--text-secondary);
+}
+
+.dms-top > span:first-child {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.36rem;
+}
+
+.dms-top > span:first-child i {
+    color: var(--accent-cyan);
+}
+
+.dms-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.36rem;
+}
+
+.dms-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    padding: 0.36rem 0.25rem;
+    border-radius: 9px;
+    background: rgba(0, 0, 0, 0.26);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    font-family: var(--font-display);
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: var(--text-primary);
+}
+
+.dms-pill.stat-perfect i { color: var(--accent-gold); }
+.dms-pill.stat-great i   { color: var(--accent-cyan); }
+.dms-pill.stat-good i    { color: var(--accent-green); }
+.dms-pill.stat-miss i    { color: var(--accent-red); }
+
+/* ==========================================================================
+   全站賽博霓虹深色纖細捲軸樣式（WebKit + Firefox 雙支援，取代刺眼預設白捲軸）
+   ========================================================================== */
+:root {
+    color-scheme: dark;
+}
+
+* {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0, 240, 255, 0.42) rgba(10, 14, 34, 0.35);
+}
+
+::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+}
+
+::-webkit-scrollbar-track {
+    background: rgba(8, 12, 30, 0.45);
+    border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: linear-gradient(180deg, rgba(0, 240, 255, 0.55) 0%, rgba(157, 78, 221, 0.62) 55%, rgba(255, 46, 147, 0.55) 100%);
+    border: 1.5px solid rgba(8, 12, 30, 0.72);
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, #00f0ff 0%, #c084fc 55%, #ff2e93 100%);
+    box-shadow: 0 0 10px rgba(0, 240, 255, 0.55);
+}
+
+::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
+/* ==========================================================================
+   上方單排儀表條內嵌「即時判定統計 & 個人最高分」（免開抽屜直接看見！）
+   ========================================================================== */
+.uhud-judge-counts {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    padding: 0.1rem 0.65rem;
+}
+
+.uj-pill,
+.uj-best {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    font-family: var(--font-display);
+    font-size: 0.76rem;
+    font-weight: 800;
+    color: var(--text-primary);
+    white-space: nowrap;
+}
+
+.uj-pill.stat-perfect i { color: var(--accent-gold); }
+.uj-pill.stat-great i   { color: var(--accent-cyan); }
+.uj-pill.stat-good i    { color: var(--accent-green); }
+.uj-pill.stat-miss i    { color: var(--accent-red); }
+
+.uj-best {
+    margin-left: 0.2rem;
+    padding-left: 0.48rem;
+    border-left: 1px solid rgba(255, 255, 255, 0.14);
+    color: var(--accent-gold);
+}
+
+.uj-best i {
+    color: var(--accent-gold);
+    font-size: 0.72rem;
+}
+
+/* 微調單排間距讓 1440px 桌機一行寬敞完美容納全部項目 */
+@media (min-width: 1200px) {
+    .uhud-row {
+        gap: 0.45rem;
+        padding: 0.36rem 0.72rem;
+        flex-wrap: nowrap;
+    }
+
+    .uhud-meta .song-badge {
+        max-width: 155px;
+    }
+
+    .uhud-item {
+        padding: 0.1rem 0.5rem;
+    }
+
+    .uhud-item .groove-track {
+        width: 68px !important;
+    }
+}
+
+/* ==========================================================================
+   照片／影片獨立浮水印開關列（精彩留念相簿 Modal 內）
+   ========================================================================== */
+.wm-options-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.48rem;
+    padding: 0.68rem 0.85rem;
+    border-radius: 13px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(0, 240, 255, 0.22);
+}
+
+.wm-bar-label {
+    font-size: 0.78rem;
+    font-weight: 800;
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.wm-bar-label i {
+    color: var(--accent-cyan);
+}
+
+.wm-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.wm-chip .chip-body {
+    padding: 0.42rem 0.85rem;
+    min-height: 36px;
+    font-size: 0.78rem;
+}
+
+.wm-chip .fa-facebook {
+    color: #5ea8ff;
 }

@@ -1,35 +1,28 @@
 /**
- * Motion Dance Machine — 即時網路攝影機全身手舞足蹈體感偵測模組
- * 使用低解析度離屏影格差分演算法（Frame Differencing），
- * 預設採「四肢方位四角感應（左上左手高舉、左下左滑步、右下右滑步、右上右手高舉）」，
- * 並同步計算全身活動活力值（Body Activity）支援「雙手高舉」與「全身手舞足蹈狂熱」模式！
+ * Motion Dance Machine — 打地鼠式直觀空間動態偵測引擎
+ * 1. 每幀計算低解析度灰階動態差異遮罩（Motion Mask）
+ * 2. 提供 getRegionMotionRatio(normX, normY, normRadius)：
+ *    可直接精準偵測「畫面上任意一個打地鼠靶點圓區」內，玩家手腳或身體有沒有揮動！
+ * 3. 同步計算全身總活力值（Total Body Energy），支援「全身手舞足蹈狂熱時刻」
+ * 4. 將玩家移動的部位即時繪製成超直覺的霓虹彩色殘影熱圖。
  */
 (function (global) {
     'use strict';
 
     const PROC_WIDTH = 160;
     const PROC_HEIGHT = 120;
-    const LANE_COLORS_RGB = [
-        [255, 46, 147],  // 軌道 0：左手高舉（桃紅）
-        [0, 240, 255],   // 軌道 1：左滑舞步（電青）
-        [57, 255, 20],   // 軌道 2：右滑舞步（雷射綠）
-        [255, 190, 11]   // 軌道 3：右手高舉（電金）
-    ];
 
     class MotionDetector {
         constructor(options) {
             this.video = options.video;
-            this.onLaneTrigger = options.onLaneTrigger || function () {};
             this.onBodyGroove = options.onBodyGroove || function () {};
             this.onEnergyUpdate = options.onEnergyUpdate || function () {};
 
             this.stream = null;
             this.isActive = false;
             this.mirror = true;
-            // 預設採用「corners（四肢方位四角感應）」，讓玩家站在鏡頭前自然舉雙手與左右揮擺「手舞足蹈」
-            this.layoutMode = 'corners';
-            this.direction = 'down';
-            this.sensitivity = 64;
+            this.showHeat = true;
+            this.sensitivity = 66; // 15 ~ 95
 
             this.procCanvas = document.createElement('canvas');
             this.procCanvas.width = PROC_WIDTH;
@@ -42,18 +35,15 @@
             this.heatCtx = this.heatCanvas.getContext('2d');
 
             this.prevGray = null;
-            this.energies = [0, 0, 0, 0];
+            this.motionMask = new Uint8Array(PROC_WIDTH * PROC_HEIGHT);
             this.totalBodyEnergy = 0;
-            this.lastTriggerTime = [0, 0, 0, 0];
             this.lastGrooveTime = 0;
-            this.wasAboveThreshold = [false, false, false, false];
-            this.cooldownMs = 185;
         }
 
         /** 開啟網路攝影機 */
         async start() {
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                throw new Error('此瀏覽器不支援攝影機存取，您仍可使用鍵盤或點擊下方箭頭暢玩！');
+                throw new Error('此瀏覽器不支援攝影機存取，您仍可直接用滑鼠或手指點擊發光圓點像打地鼠一樣玩！');
             }
 
             try {
@@ -67,21 +57,20 @@
                 });
             } catch (err) {
                 if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-                    throw new Error('攝影機權限遭到拒絕，請於瀏覽器網址列允許權限，或直接使用鍵盤 / 觸控模式遊玩。');
+                    throw new Error('攝影機權限未允許，請在瀏覽器網址列允許權限，或直接點擊螢幕上的發光圓點暢玩！');
                 }
                 if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
-                    throw new Error('偵測不到可用的攝影機裝置，已為您保留鍵盤與觸控操作模式！');
+                    throw new Error('偵測不到可用的攝影機，您仍可直接用滑鼠或手指拍擊畫面上的發光圓點！');
                 }
-                throw new Error('無法啟動攝影機（' + err.message + '），您可使用鍵盤與觸控模式遊玩。');
+                throw new Error('無法啟動攝影機（' + err.message + '），您可直接點擊畫面上的發光圓點暢玩。');
             }
 
             this.video.srcObject = this.stream;
             await this.video.play();
 
             this.prevGray = null;
-            this.energies = [0, 0, 0, 0];
+            this.motionMask.fill(0);
             this.totalBodyEnergy = 0;
-            this.wasAboveThreshold = [false, false, false, false];
             this.isActive = true;
             return true;
         }
@@ -90,7 +79,7 @@
         stop() {
             this.isActive = false;
             this.prevGray = null;
-            this.energies = [0, 0, 0, 0];
+            this.motionMask.fill(0);
             this.totalBodyEnergy = 0;
 
             if (this.stream) {
@@ -100,11 +89,11 @@
             if (this.video) {
                 this.video.srcObject = null;
             }
-            this.onEnergyUpdate(this.energies, 0);
+            this.onEnergyUpdate(0);
         }
 
         setSensitivity(val) {
-            this.sensitivity = Math.max(15, Math.min(95, Number(val) || 64));
+            this.sensitivity = Math.max(15, Math.min(95, Number(val) || 66));
         }
 
         setMirror(enabled) {
@@ -112,58 +101,61 @@
             this.prevGray = null;
         }
 
-        setLayoutMode(mode) {
-            this.layoutMode = mode === 'lanes' ? 'lanes' : 'corners';
+        setShowHeat(enabled) {
+            this.showHeat = Boolean(enabled);
         }
 
-        setDirection(dir) {
-            this.direction = dir === 'up' ? 'up' : 'down';
+        /** 取得目前靈敏度下的區域觸發比例門檻（0 ~ 1） */
+        getTriggerThreshold() {
+            return Math.max(0.045, 0.28 - (this.sensitivity / 100) * 0.22);
         }
 
         /**
-         * 計算四個感應區座標（160x120）：
-         * corners 四肢方位佈局：
-         *   0: 左上（左手高舉）
-         *   1: 左下（左滑舞步）
-         *   2: 右下（右滑舞步）
-         *   3: 右上（右手高舉）
+         * 查詢「某個打地鼠圓形靶點區域」內玩家手腳/身體是否有動態活動
+         * @param {number} normX 靶點中心 X（0 ~ 1）
+         * @param {number} normY 靶點中心 Y（0 ~ 1）
+         * @param {number} normRadius 靶點半徑（相對畫面短邊的比例，如 0.12）
+         * @returns {number} 該圓區內動態像素比例（0 ~ 1）
          */
-        _getZoneRects() {
-            const W = PROC_WIDTH;
-            const H = PROC_HEIGHT;
+        getRegionMotionRatio(normX, normY, normRadius) {
+            if (!this.isActive || !this.prevGray) return 0;
 
-            if (this.layoutMode === 'corners') {
-                const zw = Math.floor(W * 0.36);
-                const zh = Math.floor(H * 0.40);
-                if (this.direction === 'up') {
-                    return [
-                        { x: 0, y: Math.floor(H * 0.16), w: zw, h: zh },     // 0: 左上（左手高舉）
-                        { x: 0, y: H - zh, w: zw, h: zh },                    // 1: 左下（左滑舞步）
-                        { x: W - zw, y: H - zh, w: zw, h: zh },               // 2: 右下（右滑舞步）
-                        { x: W - zw, y: Math.floor(H * 0.16), w: zw, h: zh }  // 3: 右上（右手高舉）
-                    ];
+            const cx = normX * PROC_WIDTH;
+            const cy = normY * PROC_HEIGHT;
+            const rx = Math.max(6, normRadius * PROC_WIDTH * 1.15);
+            const ry = Math.max(6, normRadius * PROC_HEIGHT * 1.25);
+
+            const x0 = Math.max(0, Math.floor(cx - rx));
+            const x1 = Math.min(PROC_WIDTH - 1, Math.ceil(cx + rx));
+            const y0 = Math.max(0, Math.floor(cy - ry));
+            const y1 = Math.min(PROC_HEIGHT - 1, Math.ceil(cy + ry));
+
+            let active = 0;
+            let total = 0;
+            const rx2 = rx * rx;
+            const ry2 = ry * ry;
+
+            for (let y = y0; y <= y1; y++) {
+                const dy = y - cy;
+                const dyNorm = (dy * dy) / ry2;
+                if (dyNorm > 1) continue;
+                const rowOffset = y * PROC_WIDTH;
+                for (let x = x0; x <= x1; x++) {
+                    const dx = x - cx;
+                    if ((dx * dx) / rx2 + dyNorm <= 1) {
+                        total++;
+                        if (this.motionMask[rowOffset + x] > 0) {
+                            active++;
+                        }
+                    }
                 }
-                return [
-                    { x: 0, y: 0, w: zw, h: zh },                             // 0: 左上（左手高舉）
-                    { x: 0, y: Math.floor(H * 0.44), w: zw, h: zh },          // 1: 左下（左滑舞步）
-                    { x: W - zw, y: Math.floor(H * 0.44), w: zw, h: zh },     // 2: 右下（右滑舞步）
-                    { x: W - zw, y: 0, w: zw, h: zh }                         // 3: 右上（右手高舉）
-                ];
             }
 
-            // 四軌橫排模式
-            const laneW = Math.floor(W / 4);
-            const zoneH = Math.floor(H * 0.42);
-            const zoneY = this.direction === 'up' ? (H - zoneH) : 0;
-            return [
-                { x: 0, y: zoneY, w: laneW, h: zoneH },
-                { x: laneW, y: zoneY, w: laneW, h: zoneH },
-                { x: laneW * 2, y: zoneY, w: laneW, h: zoneH },
-                { x: laneW * 3, y: zoneY, w: W - laneW * 3, h: zoneH }
-            ];
+            if (total === 0) return 0;
+            return active / total;
         }
 
-        /** 每一幀進行動作差分偵測、全身活力計算並渲染視訊與霓虹熱點 */
+        /** 每幀進行影格差分、計算全身活力並繪製鏡像視訊與霓虹殘影 */
         processAndRender(targetCtx, stageWidth, stageHeight, nowMs) {
             if (!this.isActive || this.video.readyState < 2) {
                 return false;
@@ -185,7 +177,8 @@
             const heatImage = this.heatCtx.createImageData(PROC_WIDTH, PROC_HEIGHT);
             const heatData = heatImage.data;
 
-            const pixelDiffThreshold = Math.round(44 - (this.sensitivity / 100) * 26);
+            // 亮度差異門檻：靈敏度越高，輕微移動就亮起來
+            const pixelDiffThreshold = Math.round(42 - (this.sensitivity / 100) * 26);
             let globalActivePixels = 0;
 
             for (let i = 0; i < totalPixels; i++) {
@@ -196,79 +189,40 @@
                 if (this.prevGray) {
                     const diff = Math.abs(lum - this.prevGray[i]);
                     if (diff > pixelDiffThreshold) {
+                        this.motionMask[i] = 1;
                         globalActivePixels++;
-                        const x = i % PROC_WIDTH;
-                        const y = (i / PROC_WIDTH) | 0;
-                        let colorIdx;
-                        if (this.layoutMode === 'corners') {
-                            const isRight = x >= PROC_WIDTH * 0.5;
-                            const isLower = y >= PROC_HEIGHT * 0.45;
-                            if (!isRight && !isLower) colorIdx = 0;
-                            else if (!isRight && isLower) colorIdx = 1;
-                            else if (isRight && isLower) colorIdx = 2;
-                            else colorIdx = 3;
-                        } else {
-                            colorIdx = Math.min(3, Math.floor((x / PROC_WIDTH) * 4));
-                        }
-                        const rgb = LANE_COLORS_RGB[colorIdx];
-                        heatData[idx] = rgb[0];
-                        heatData[idx + 1] = rgb[1];
-                        heatData[idx + 2] = rgb[2];
-                        heatData[idx + 3] = Math.min(230, diff * 3.2);
+
+                        // 依位置給予活潑霓虹彩色光暈，讓玩家清楚看見自己手腳在哪裡
+                        const xRatio = (i % PROC_WIDTH) / PROC_WIDTH;
+                        const yRatio = ((i / PROC_WIDTH) | 0) / PROC_HEIGHT;
+                        heatData[idx] = Math.round(255 * (1 - xRatio * 0.65));
+                        heatData[idx + 1] = Math.round(120 + 135 * yRatio);
+                        heatData[idx + 2] = Math.round(180 + 75 * xRatio);
+                        heatData[idx + 3] = Math.min(220, diff * 3.4);
+                    } else {
+                        this.motionMask[i] = 0;
                     }
                 }
             }
 
             if (this.prevGray) {
-                const zones = this._getZoneRects();
-                const triggerRatio = Math.max(0.032, 0.23 - (this.sensitivity / 100) * 0.185);
-
-                for (let lane = 0; lane < 4; lane++) {
-                    const z = zones[lane];
-                    let activeCount = 0;
-                    const area = Math.max(1, z.w * z.h);
-
-                    for (let y = z.y; y < z.y + z.h; y++) {
-                        const rowOffset = y * PROC_WIDTH;
-                        for (let x = z.x; x < z.x + z.w; x++) {
-                            const p = rowOffset + x;
-                            if (Math.abs(gray[p] - this.prevGray[p]) > pixelDiffThreshold) {
-                                activeCount++;
-                            }
-                        }
-                    }
-
-                    const ratio = activeCount / area;
-                    const normalizedEnergy = Math.min(1, ratio / triggerRatio);
-                    this.energies[lane] = this.energies[lane] * 0.42 + normalizedEnergy * 0.58;
-
-                    const isAbove = ratio >= triggerRatio;
-                    if (isAbove && !this.wasAboveThreshold[lane]) {
-                        if (nowMs - this.lastTriggerTime[lane] >= this.cooldownMs) {
-                            this.lastTriggerTime[lane] = nowMs;
-                            this.onLaneTrigger(lane, normalizedEnergy);
-                        }
-                    }
-                    this.wasAboveThreshold[lane] = isAbove;
-                }
-
-                // 計算全身「手舞足蹈」總活力能量（0 ~ 1）
                 const bodyRatio = globalActivePixels / totalPixels;
-                const targetBodyEnergy = Math.min(1, bodyRatio / Math.max(0.05, triggerRatio * 0.95));
+                const triggerRatio = this.getTriggerThreshold();
+                const targetBodyEnergy = Math.min(1, bodyRatio / Math.max(0.05, triggerRatio * 0.85));
                 this.totalBodyEnergy = this.totalBodyEnergy * 0.55 + targetBodyEnergy * 0.45;
 
-                if (this.totalBodyEnergy >= 0.65 && nowMs - this.lastGrooveTime >= 220) {
+                if (this.totalBodyEnergy >= 0.62 && nowMs - this.lastGrooveTime >= 220) {
                     this.lastGrooveTime = nowMs;
                     this.onBodyGroove(this.totalBodyEnergy);
                 }
 
-                this.onEnergyUpdate(this.energies, this.totalBodyEnergy);
+                this.onEnergyUpdate(this.totalBodyEnergy);
                 this.heatCtx.putImageData(heatImage, 0, 0);
             }
 
             this.prevGray = gray;
 
-            // 渲染鏡像視訊畫面
+            // 繪製鏡像滿版攝影機畫面
             targetCtx.save();
             const vw = this.video.videoWidth || 640;
             const vh = this.video.videoHeight || 480;
@@ -282,18 +236,22 @@
                 targetCtx.translate(stageWidth, 0);
                 targetCtx.scale(-1, 1);
             }
-            targetCtx.globalAlpha = 0.72;
+            targetCtx.globalAlpha = 0.82;
             targetCtx.drawImage(this.video, drawX, drawY, drawW, drawH);
             targetCtx.restore();
 
-            targetCtx.fillStyle = 'rgba(7, 10, 26, 0.34)';
+            // 輕微深色遮罩提升霓虹靶點清晰度
+            targetCtx.fillStyle = 'rgba(6, 9, 24, 0.28)';
             targetCtx.fillRect(0, 0, stageWidth, stageHeight);
 
-            targetCtx.save();
-            targetCtx.globalCompositeOperation = 'screen';
-            targetCtx.globalAlpha = 0.78;
-            targetCtx.drawImage(this.heatCanvas, 0, 0, stageWidth, stageHeight);
-            targetCtx.restore();
+            // 疊加手腳移動霓虹光暈層
+            if (this.showHeat) {
+                targetCtx.save();
+                targetCtx.globalCompositeOperation = 'screen';
+                targetCtx.globalAlpha = 0.72;
+                targetCtx.drawImage(this.heatCanvas, 0, 0, stageWidth, stageHeight);
+                targetCtx.restore();
+            }
 
             return true;
         }
