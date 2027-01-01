@@ -172,40 +172,35 @@
         }
 
         /**
-         * 搜尋 YouTube 音樂影片：
-         * 1. 優先使用使用者填寫的 YouTube Data API v3 Key（最準確穩定）
-         * 2. 否則即時關鍵字篩選內建 8 首熱門可內嵌舞曲，並提供「一鍵前往 YouTube 搜尋」連結指引貼回網址
+         * 免 API Key 即時搜尋 YouTube 音樂影片：
+         * 1. 優先呼叫本地免金鑰端點 /api/yt-search?q=...（支援搜尋任何中文/英文/K-Pop 歌曲！）
+         * 2. 若環境為純靜態託管無後端代理，則即時篩選內建 8 首熱門快選並提供外部搜尋連結指引
          */
         async searchVideos(query) {
             const q = String(query || '').trim();
             if (!q) return { items: [], fallback: false };
 
             const searchUrl = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
-            const apiKey = this.getApiKey();
 
-            // 1. 官方 YouTube Data API v3 站內直搜（若使用者有填免費金鑰）
-            if (apiKey) {
-                try {
-                    const apiUrl = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=6&q=${encodeURIComponent(q)}&key=${encodeURIComponent(apiKey)}`;
-                    const res = await fetch(apiUrl);
-                    if (res.ok) {
-                        const data = await res.json();
-                        if (Array.isArray(data.items) && data.items.length > 0) {
-                            const items = data.items
-                                .filter((it) => it && it.id && it.id.videoId)
-                                .map((it) => ({
-                                    videoId: it.id.videoId,
-                                    title: (it.snippet && it.snippet.title) || 'YouTube 音樂',
-                                    author: (it.snippet && it.snippet.channelTitle) || '',
-                                    thumb: (it.snippet && it.snippet.thumbnails && it.snippet.thumbnails.medium && it.snippet.thumbnails.medium.url)
-                                        || `https://i.ytimg.com/vi/${it.id.videoId}/mqdefault.jpg`
-                                }));
-                            return { items, fallback: false, searchUrl, source: 'official-api' };
-                        }
+            // 1. 免金鑰本地代理端點（由 server.py 提供，免填任何 API Key！）
+            try {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), 8500);
+                const res = await fetch(`/api/yt-search?q=${encodeURIComponent(q)}`, { signal: controller.signal });
+                clearTimeout(timer);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && data.ok && Array.isArray(data.items) && data.items.length > 0) {
+                        return {
+                            items: data.items,
+                            fallback: false,
+                            searchUrl,
+                            source: 'local-proxy'
+                        };
                     }
-                } catch (_) {
-                    // 金鑰失敗則自動退回內建快選比對 + 外連指引
                 }
+            } catch (_) {
+                // 純靜態環境無後端時自動平滑回退
             }
 
             // 2. 內建 8 首熱門可內嵌舞曲即時關鍵字比對

@@ -110,6 +110,7 @@
                     }
                 },
                 onStateChange: (ytState) => {
+                    this._syncMusicPlayBtn(ytState === 1);
                     // YT 影片自然播畢 (state === 0) 時結束結算
                     if (ytState === 0 && this.state === 'playing' && this.currentTrack.isYouTube) {
                         this._finishGame();
@@ -150,6 +151,7 @@
                 hudGrooveFill: $('hud-groove-fill'),
 
                 currentSongName: $('current-song-name'),
+                btnMusicPlay: $('btn-music-play'),
                 currentSongBpm: $('current-song-bpm'),
                 bodyActivityPct: $('body-activity-pct'),
                 inputModeBadge: $('input-mode-badge'),
@@ -229,8 +231,6 @@
                 ytResultsList: $('yt-results-list'),
                 ytExternalSearchLink: $('yt-external-search-link'),
                 ytPlayerWrap: $('yt-player-wrap'),
-                ytApiKeyInput: $('yt-api-key-input'),
-                btnSaveYtKey: $('btn-save-yt-key'),
 
                 bpmSyncSlider: $('bpm-sync-slider'),
                 bpmSyncValue: $('bpm-sync-value'),
@@ -296,8 +296,8 @@
                     document.body.classList.toggle('is-fullscreen', isFs);
                     this.dom.btnFullscreen.setAttribute('aria-pressed', String(isFs));
                     this.dom.btnFullscreen.innerHTML = isFs
-                        ? '<i class="fa-solid fa-compress"></i><span class="btn-label">退出全螢幕</span>'
-                        : '<i class="fa-solid fa-expand"></i><span class="btn-label">全螢幕</span>';
+                        ? '<i class="fa-solid fa-compress"></i>'
+                        : '<i class="fa-solid fa-expand"></i>';
                     this.dom.btnFullscreen.title = isFs ? '離開全螢幕' : '進入全螢幕播放';
                     setTimeout(() => {
                         this._resizeCanvases();
@@ -326,18 +326,39 @@
                 document.addEventListener('webkitfullscreenchange', syncFullscreenUI);
             }
 
-            // 儲存可選填的 YouTube Data API v3 Key
-            if (this.dom.ytApiKeyInput && this.ytEngine) {
-                this.dom.ytApiKeyInput.value = this.ytEngine.getApiKey();
-            }
-            if (this.dom.btnSaveYtKey && this.dom.ytApiKeyInput) {
-                this.dom.btnSaveYtKey.addEventListener('click', () => {
-                    this.ytEngine.setApiKey(this.dom.ytApiKeyInput.value);
-                    const hasKey = Boolean(this.ytEngine.getApiKey());
-                    this._showToast(
-                        hasKey ? '已儲存 YouTube API Key，現在可直接搜全站影片！' : '已清除 API Key',
-                        'fa-key'
-                    );
+            // 上方儀表條常駐「音樂播放／暫停」快控按鈕（即使舞臺控制中心收合也能隨時控音！）
+            if (this.dom.btnMusicPlay) {
+                this.dom.btnMusicPlay.addEventListener('click', () => {
+                    if (this.currentTrack && this.currentTrack.isYouTube && this.ytEngine) {
+                        if (this.ytEngine.isActivelyPlaying()) {
+                            this.ytEngine.pause();
+                            this._syncMusicPlayBtn(false);
+                        } else {
+                            this.ytEngine.play();
+                            this._syncMusicPlayBtn(true);
+                        }
+                        return;
+                    }
+
+                    // 內建電子舞曲或本機匯入 MP3/WAV
+                    if (this.state === 'playing') {
+                        this.pauseGame();
+                    } else if (this.state === 'paused') {
+                        this.resumeGame();
+                    } else {
+                        // 待機試聽或開跳：直接啟動音樂試聽／開跳
+                        if (this.audio.isPlaying && !this.audio.isPaused) {
+                            this.audio.pause();
+                            this._syncMusicPlayBtn(false);
+                        } else if (this.audio.isPlaying && this.audio.isPaused) {
+                            this.audio.resume();
+                            this._syncMusicPlayBtn(true);
+                        } else {
+                            this.audio.startTrack(this.currentTrack);
+                            this._syncMusicPlayBtn(true);
+                            this._showToast(`正在試聽：${this.currentTrack.name}`, 'fa-music');
+                        }
+                    }
                 });
             }
 
@@ -460,6 +481,9 @@
                 }
                 if (this.dom.coachToggleLabel) {
                     this.dom.coachToggleLabel.textContent = hidden ? '展開 3D' : '3D 教學';
+                }
+                if (this.dom.btnCoachToggle) {
+                    this.dom.btnCoachToggle.title = hidden ? '展開 3D 教學面板' : '縮起 3D 教學面板';
                 }
                 setTimeout(() => {
                     this._resizeCanvases();
@@ -807,6 +831,15 @@
             });
         }
 
+        _syncMusicPlayBtn(isPlaying) {
+            if (!this.dom.btnMusicPlay) return;
+            this.dom.btnMusicPlay.setAttribute('aria-pressed', String(Boolean(isPlaying)));
+            this.dom.btnMusicPlay.innerHTML = isPlaying
+                ? '<i class="fa-solid fa-pause"></i>'
+                : '<i class="fa-solid fa-play"></i>';
+            this.dom.btnMusicPlay.title = isPlaying ? '暫停音樂' : '播放音樂';
+        }
+
         _selectTrack(index) {
             this.selectedTrackIndex = index;
             this.currentTrack = this.tracks[index];
@@ -815,6 +848,7 @@
             this.dom.bestScoreValue.textContent = (this.bestScores[this.currentTrack.id] || 0).toLocaleString();
             this.coach.setBpm(this.currentTrack.bpm);
             this._syncBpmSliderUI(this.currentTrack.bpm);
+            this._syncMusicPlayBtn(false);
 
             if (this.dom.ytPlayerWrap) {
                 this.dom.ytPlayerWrap.classList.toggle('hidden', !this.currentTrack.isYouTube);
@@ -919,7 +953,7 @@
                             <img src="${item.thumb}" alt="" loading="lazy">
                             <div class="yt-res-meta">
                                 <strong>${this._escapeHtml(item.title)}</strong>
-                                <span><i class="fa-brands fa-youtube"></i> ${this._escapeHtml(item.author || '點擊載入開跳')}</span>
+                                <span><i class="fa-brands fa-youtube"></i> ${this._escapeHtml(item.author || '點擊載入開跳')}${item.durationText ? ' · ' + this._escapeHtml(item.durationText) : ''}</span>
                             </div>
                         `;
                         row.addEventListener('click', () => {
@@ -1016,14 +1050,16 @@
             this.dom.btnCameraToggle.setAttribute('aria-pressed', String(active));
 
             if (active) {
-                this.dom.btnCameraToggle.innerHTML = '<i class="fa-solid fa-video"></i><span class="btn-label">體感偵測中</span>';
+                this.dom.btnCameraToggle.innerHTML = '<i class="fa-solid fa-video"></i>';
+                this.dom.btnCameraToggle.title = '體感偵測中（點擊關閉鏡頭）';
                 this.dom.btnOverlayCamera.innerHTML = '<i class="fa-solid fa-video-slash"></i><span>關閉鏡頭</span>';
                 this.dom.cameraStatusPill.className = 'status-pill status-on';
                 this.dom.cameraStatusPill.innerHTML = '<i class="fa-solid fa-circle-dot"></i> 偵測中';
                 this.dom.inputModeBadge.className = 'mode-badge mode-motion';
                 this.dom.inputModeBadge.innerHTML = '<i class="fa-solid fa-child-reaching"></i><span>全身揮擊打地鼠</span>';
             } else {
-                this.dom.btnCameraToggle.innerHTML = '<i class="fa-solid fa-video"></i><span class="btn-label">開啟體感鏡頭</span>';
+                this.dom.btnCameraToggle.innerHTML = '<i class="fa-solid fa-video"></i>';
+                this.dom.btnCameraToggle.title = '開啟體感鏡頭';
                 this.dom.btnOverlayCamera.innerHTML = '<i class="fa-solid fa-camera"></i><span>啟用體感鏡頭</span>';
                 this.dom.cameraStatusPill.className = 'status-pill status-off';
                 this.dom.cameraStatusPill.innerHTML = '<i class="fa-solid fa-video-slash"></i> 未開啟';
@@ -1083,6 +1119,7 @@
                             this._hideOverlay();
                             this.state = 'playing';
                             this._setCoachStatusTag('3D 即時領舞', true);
+                            this._syncMusicPlayBtn(true);
                             if (this.currentTrack.isYouTube) {
                                 this.ytEngine.playFromStart();
                                 // 若瀏覽器阻擋非同步自動播放，提醒使用者手動點一下播放器播放鍵
@@ -1108,6 +1145,7 @@
             this.state = 'paused';
             if (this.currentTrack.isYouTube) this.ytEngine.pause();
             else this.audio.pause();
+            this._syncMusicPlayBtn(false);
             this.coach.setMove('idle');
             this._setCoachStatusTag('已暫停', false);
             this._showOverlay('paused');
@@ -1123,6 +1161,7 @@
             this._setCoachStatusTag('3D 即時領舞', true);
             if (this.currentTrack.isYouTube) this.ytEngine.play();
             else this.audio.resume();
+            this._syncMusicPlayBtn(true);
             this._updateStageControlButtons();
         }
 
@@ -1130,6 +1169,7 @@
             this._clearCountdownTimers();
             this.audio.stop();
             if (this.ytEngine) this.ytEngine.pause();
+            this._syncMusicPlayBtn(false);
             this.state = 'idle';
             this.isInFreestyle = false;
             this._clearAllTargets();
@@ -1241,9 +1281,11 @@
             this.dom.btnStop.disabled = !(isActive || this.state === 'countdown');
 
             if (this.state === 'paused') {
-                this.dom.btnPauseToggle.innerHTML = '<i class="fa-solid fa-play"></i><span>繼續</span>';
+                this.dom.btnPauseToggle.innerHTML = '<i class="fa-solid fa-play"></i>';
+                this.dom.btnPauseToggle.title = '繼續跳舞';
             } else {
-                this.dom.btnPauseToggle.innerHTML = '<i class="fa-solid fa-pause"></i><span>暫停</span>';
+                this.dom.btnPauseToggle.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                this.dom.btnPauseToggle.title = '暫停';
             }
         }
 
@@ -1731,9 +1773,13 @@
             this.dom.recTimerText.textContent = durText || '00:00';
 
             if (isRecording) {
-                this.dom.recordBtnLabel.textContent = '停止 ' + durText;
+                this.dom.recordBtnLabel.textContent = durText;
+                this.dom.recordBtnLabel.classList.remove('hidden');
+                this.dom.btnRecordToggle.title = '停止錄影 (' + durText + ')';
             } else {
-                this.dom.recordBtnLabel.textContent = '錄影';
+                this.dom.recordBtnLabel.textContent = '';
+                this.dom.recordBtnLabel.classList.add('hidden');
+                this.dom.btnRecordToggle.title = '開始或停止錄製跳舞影片';
             }
         }
 
