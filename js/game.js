@@ -100,17 +100,13 @@
             this.ytEngine = new window.MotionDanceYouTube({
                 containerId: 'yt-player-mount',
                 onReady: () => {
-                    const dur = this.ytEngine.getDuration();
-                    const ytTrack = this.tracks.find((t) => t.isYouTube);
-                    if (ytTrack && dur > 15) {
-                        ytTrack.duration = Math.min(dur, 240);
-                    }
-                    if (this.currentTrack && this.currentTrack.isYouTube && dur > 15) {
-                        this.currentTrack.duration = Math.min(dur, 240);
-                    }
+                    this._syncYouTubeRealDuration();
                 },
                 onStateChange: (ytState) => {
                     this._syncMusicPlayBtn(ytState === 1);
+                    if (ytState === 1 && this.currentTrack && this.currentTrack.isYouTube) {
+                        this._syncYouTubeRealDuration();
+                    }
                     // YT 影片自然播畢 (state === 0) 時結束結算
                     if (ytState === 0 && this.state === 'playing' && this.currentTrack.isYouTube) {
                         this._finishGame();
@@ -803,6 +799,7 @@
                 btn.setAttribute('aria-checked', String(idx === this.selectedTrackIndex));
 
                 const diffClass = 'diff-' + (track.difficulty || 'normal');
+                const durLabel = this._formatTrackDuration(track.duration);
                 btn.innerHTML = `
                     <div class="track-info">
                         <span class="track-title">
@@ -811,6 +808,7 @@
                         </span>
                         <span class="track-sub">
                             <span>${this._escapeHtml(track.subtitle)}</span>
+                            <span><i class="fa-regular fa-clock"></i> ${durLabel}</span>
                             <span><i class="fa-solid fa-gauge-high"></i> ${track.bpm} BPM</span>
                         </span>
                     </div>
@@ -829,6 +827,43 @@
 
                 this.dom.trackList.appendChild(btn);
             });
+        }
+
+        _formatTrackDuration(sec) {
+            const s = Math.max(0, Math.round(Number(sec) || 0));
+            const m = Math.floor(s / 60);
+            const r = s % 60;
+            return `${m}:${String(r).padStart(2, '0')}`;
+        }
+
+        /** 依據 YouTube 真實影片長度動態更新曲目長度與進行中譜面 */
+        _syncYouTubeRealDuration() {
+            if (!this.ytEngine) return;
+            const rawDur = this.ytEngine.getDuration();
+            if (!(rawDur > 10)) return;
+            const realDur = Math.min(rawDur, 600); // 最長完整支援 10 分鐘（含熱門串燒）
+
+            const ytTrack = this.tracks.find((t) => t.isYouTube);
+            const changed = ytTrack && Math.abs((ytTrack.duration || 0) - realDur) >= 2;
+            if (ytTrack) {
+                ytTrack.duration = realDur;
+            }
+            if (this.currentTrack && this.currentTrack.isYouTube) {
+                this.currentTrack.duration = realDur;
+            }
+
+            if (changed) {
+                this._renderTrackList();
+            }
+
+            // 若已在遊戲進行中才拿到真實長度，動態重建尾段或裁切超出的靶點
+            if (this.state === 'playing' && this.currentTrack && this.currentTrack.isYouTube && changed) {
+                const nowTime = this._getCurrentSongTime();
+                const fullMap = this.audio.buildBeatmap(this.currentTrack);
+                const futureTargets = fullMap.filter((t) => t.time > nowTime + 2.0);
+                this.targets = this.targets.filter((t) => t.time <= nowTime + 2.0 || t.hit || t.missed).concat(futureTargets);
+                this.freestyleSections = fullMap.freestyleSections || this.freestyleSections;
+            }
         }
 
         _syncMusicPlayBtn(isPlaying) {
@@ -993,13 +1028,14 @@
 
             try {
                 await this.ytEngine.loadVideo(videoId, title);
+                const realDur = this.ytEngine.getDuration();
                 const ytTrack = {
                     id: 'yt-' + videoId,
                     videoId,
                     name: title,
                     subtitle: 'YouTube 音樂 · 可用跟拍測速對齊節拍',
                     bpm: defaultBpm || 120,
-                    duration: 180,
+                    duration: realDur > 10 ? Math.min(realDur, 600) : 210,
                     difficulty: 'normal',
                     difficultyLabel: 'YT',
                     icon: 'fa-circle-play',

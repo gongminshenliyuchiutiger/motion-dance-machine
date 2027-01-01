@@ -234,7 +234,8 @@
             const autoBpm = this.detectAudioBpm(audioBuffer);
             const safeBpm = autoBpm || Math.max(70, Math.min(180, Number(customBpm) || 124));
             const cleanName = file.name.replace(/\.[^/.]+$/, '');
-            const duration = Math.min(Math.max(audioBuffer.duration, 20), 240);
+            // 完整依照本機音檔真實長度調整遊戲長度（最長支援 10 分鐘 / 600 秒，避免過長串燒塞爆記憶體）
+            const duration = Math.min(Math.max(audioBuffer.duration, 15), 600);
 
             return {
                 id: 'custom-audio',
