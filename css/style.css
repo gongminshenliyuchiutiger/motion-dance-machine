@@ -4757,3 +4757,111 @@ button {
 .wm-chip .fa-facebook {
     color: #5ea8ff;
 }
+
+/* ==========================================================================
+   全螢幕沉浸播放模式 & YouTube 選填金鑰微樣式
+   ========================================================================== */
+body.is-fullscreen .site-footer {
+    display: none;
+}
+
+body.is-fullscreen .main-layout {
+    padding-bottom: 0.45rem !important;
+}
+
+@media (min-width: 960px) {
+    body.is-fullscreen .dance-stage,
+    body.is-fullscreen .coach-3d-panel {
+        height: calc(100vh - 108px) !important;
+        min-height: calc(100vh - 108px) !important;
+    }
+}
+
+.yt-key-details {
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 10px;
+    padding: 0.42rem 0.62rem;
+}
+
+.yt-key-details summary {
+    cursor: pointer;
+    font-weight: 700;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    gap: 0.36rem;
+    list-style: none;
+}
+
+.yt-key-details summary i {
+    color: var(--accent-gold);
+}
+
+.yt-key-row {
+    display: flex;
+    gap: 0.38rem;
+    margin-top: 0.45rem;
+    margin-bottom: 0.35rem;
+}
+
+.header-actions .btn-icon-only.active,
+#btn-fullscreen[aria-pressed="true"] {
+    border-color: var(--accent-cyan);
+    background: rgba(0, 240, 255, 0.2);
+    color: #ffffff;
+}
+
+@media (max-width: 680px) {
+    .header-actions {
+        grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+    }
+}
+
+/* ==========================================================================
+   醒目「全螢幕」膠囊按鈕 & 3D 教學面板一鍵完全縮起／展開（100% 滿寬舞臺！）
+   ========================================================================== */
+.action-btn.btn-fullscreen {
+    background: linear-gradient(135deg, rgba(57, 255, 20, 0.16), rgba(0, 240, 255, 0.2));
+    border-color: rgba(57, 255, 20, 0.52);
+    color: #eaffec;
+}
+
+.action-btn.btn-fullscreen:hover,
+.action-btn.btn-fullscreen[aria-pressed="true"] {
+    background: linear-gradient(135deg, rgba(57, 255, 20, 0.3), rgba(0, 240, 255, 0.34));
+    border-color: #39ff14;
+    box-shadow: 0 0 16px rgba(57, 255, 20, 0.38);
+}
+
+.uhud-coach-btn {
+    border-color: rgba(157, 78, 221, 0.45);
+    color: #e9d5ff;
+}
+
+.uhud-coach-btn[aria-pressed="true"] {
+    color: #f3e8ff;
+    background: rgba(157, 78, 221, 0.28);
+    border-color: rgba(192, 132, 252, 0.6);
+}
+
+.uhud-coach-btn.is-coach-hidden {
+    color: var(--text-secondary);
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(255, 255, 255, 0.14);
+}
+
+/* 3D 教學完全縮起：隱藏面板，讓右側打地鼠舞臺 100% 獨佔滿寬！ */
+.stage-arena.coach-hidden {
+    grid-template-columns: 1fr !important;
+}
+
+.stage-arena.coach-hidden .coach-3d-panel {
+    display: none !important;
+}
+
+.stage-arena.coach-hidden .dance-stage {
+    width: 100% !important;
+}

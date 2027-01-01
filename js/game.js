@@ -105,6 +105,9 @@
                     if (ytTrack && dur > 15) {
                         ytTrack.duration = Math.min(dur, 240);
                     }
+                    if (this.currentTrack && this.currentTrack.isYouTube && dur > 15) {
+                        this.currentTrack.duration = Math.min(dur, 240);
+                    }
                 },
                 onStateChange: (ytState) => {
                     // YT 影片自然播畢 (state === 0) 時結束結算
@@ -112,8 +115,9 @@
                         this._finishGame();
                     }
                 },
-                onError: () => {
-                    this._showToast('此 YouTube 影片無法內嵌播放，請換另一首試試！', 'fa-triangle-exclamation');
+                onError: (code, msg) => {
+                    this.dom.ytStatusTag.textContent = '無法播放';
+                    this._showToast(msg || '此 YouTube 影片無法內嵌播放，請換另一首試試！', 'fa-triangle-exclamation');
                 }
             });
             this._renderYtQuickPicks();
@@ -163,6 +167,9 @@
                 btnCoachSlow: $('btn-coach-slow'),
                 btnCoachOrbit: $('btn-coach-orbit'),
                 btnCoachCollapse: $('btn-coach-collapse'),
+                btnCoachToggle: $('btn-coach-toggle'),
+                coachToggleLabel: $('coach-toggle-label'),
+                stageArena: $('stage-arena'),
                 btnCoachDemo: $('btn-coach-demo'),
                 coachDemoLabel: $('coach-demo-label'),
                 moveChips: Array.from(document.querySelectorAll('.move-chip')),
@@ -183,6 +190,8 @@
                 drawerPanes: Array.from(document.querySelectorAll('.drawer-pane')),
                 galleryCountBadge: $('gallery-count-badge'),
                 btnOverlayCamera: $('btn-overlay-camera'),
+                btnFullscreen: $('btn-fullscreen'),
+                fullscreenBtnLabel: $('fullscreen-btn-label'),
                 btnSoundToggle: $('btn-sound-toggle'),
                 btnHelp: $('btn-help'),
                 btnStartGame: $('btn-start-game'),
@@ -220,6 +229,8 @@
                 ytResultsList: $('yt-results-list'),
                 ytExternalSearchLink: $('yt-external-search-link'),
                 ytPlayerWrap: $('yt-player-wrap'),
+                ytApiKeyInput: $('yt-api-key-input'),
+                btnSaveYtKey: $('btn-save-yt-key'),
 
                 bpmSyncSlider: $('bpm-sync-slider'),
                 bpmSyncValue: $('bpm-sync-value'),
@@ -277,6 +288,58 @@
             const handleCameraClick = () => this.toggleCamera();
             this.dom.btnCameraToggle.addEventListener('click', handleCameraClick);
             this.dom.btnOverlayCamera.addEventListener('click', handleCameraClick);
+
+            // 全螢幕播放切換（支援標準 Fullscreen API 與 WebKit 前綴）
+            if (this.dom.btnFullscreen) {
+                const syncFullscreenUI = () => {
+                    const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+                    document.body.classList.toggle('is-fullscreen', isFs);
+                    this.dom.btnFullscreen.setAttribute('aria-pressed', String(isFs));
+                    this.dom.btnFullscreen.innerHTML = isFs
+                        ? '<i class="fa-solid fa-compress"></i><span class="btn-label">退出全螢幕</span>'
+                        : '<i class="fa-solid fa-expand"></i><span class="btn-label">全螢幕</span>';
+                    this.dom.btnFullscreen.title = isFs ? '離開全螢幕' : '進入全螢幕播放';
+                    setTimeout(() => {
+                        this._resizeCanvases();
+                        this.coach.resize();
+                    }, 120);
+                };
+
+                this.dom.btnFullscreen.addEventListener('click', async () => {
+                    try {
+                        const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+                        if (!isFs) {
+                            const root = document.documentElement;
+                            if (root.requestFullscreen) await root.requestFullscreen();
+                            else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen();
+                            this._showToast('已進入全螢幕舞臺！按 Esc 可離開', 'fa-expand');
+                        } else {
+                            if (document.exitFullscreen) await document.exitFullscreen();
+                            else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+                        }
+                    } catch (_) {
+                        this._showToast('此瀏覽器目前不支援一鍵全螢幕，可按 F11 體驗！', 'fa-triangle-exclamation');
+                    }
+                });
+
+                document.addEventListener('fullscreenchange', syncFullscreenUI);
+                document.addEventListener('webkitfullscreenchange', syncFullscreenUI);
+            }
+
+            // 儲存可選填的 YouTube Data API v3 Key
+            if (this.dom.ytApiKeyInput && this.ytEngine) {
+                this.dom.ytApiKeyInput.value = this.ytEngine.getApiKey();
+            }
+            if (this.dom.btnSaveYtKey && this.dom.ytApiKeyInput) {
+                this.dom.btnSaveYtKey.addEventListener('click', () => {
+                    this.ytEngine.setApiKey(this.dom.ytApiKeyInput.value);
+                    const hasKey = Boolean(this.ytEngine.getApiKey());
+                    this._showToast(
+                        hasKey ? '已儲存 YouTube API Key，現在可直接搜全站影片！' : '已清除 API Key',
+                        'fa-key'
+                    );
+                });
+            }
 
             // 音效靜音開關（精簡圖示鈕，同步控制 Web Audio 與 YouTube）
             this.dom.btnSoundToggle.addEventListener('click', () => {
@@ -387,15 +450,31 @@
                 this.coach.setOrbitMode(isOrbit);
             });
 
-            // 一鍵收合／展開 3D 教練招式面板，釋放全螢幕舞臺！
+            // 一鍵完全縮起／展開 3D 教學面板，讓跳舞主畫面 100% 滿版最大化！
+            const setCoachHidden = (hidden) => {
+                if (!this.dom.stageArena) return;
+                this.dom.stageArena.classList.toggle('coach-hidden', hidden);
+                if (this.dom.btnCoachToggle) {
+                    this.dom.btnCoachToggle.setAttribute('aria-pressed', String(!hidden));
+                    this.dom.btnCoachToggle.classList.toggle('is-coach-hidden', hidden);
+                }
+                if (this.dom.coachToggleLabel) {
+                    this.dom.coachToggleLabel.textContent = hidden ? '展開 3D' : '3D 教學';
+                }
+                setTimeout(() => {
+                    this._resizeCanvases();
+                    if (!hidden) this.coach.resize();
+                }, 80);
+            };
+            if (this.dom.btnCoachToggle) {
+                this.dom.btnCoachToggle.addEventListener('click', () => {
+                    const isHidden = this.dom.stageArena.classList.contains('coach-hidden');
+                    setCoachHidden(!isHidden);
+                });
+            }
             if (this.dom.btnCoachCollapse) {
                 this.dom.btnCoachCollapse.addEventListener('click', () => {
-                    const collapsed = this.dom.coachPanel.classList.toggle('is-compact');
-                    this.dom.btnCoachCollapse.setAttribute('aria-pressed', String(collapsed));
-                    this.dom.btnCoachCollapse.innerHTML = collapsed
-                        ? '<i class="fa-solid fa-expand"></i>'
-                        : '<i class="fa-solid fa-compress"></i>';
-                    setTimeout(() => this.coach.resize(), 180);
+                    setCoachHidden(true);
                 });
             }
 
@@ -812,7 +891,16 @@
 
             const directId = this.ytEngine.parseVideoId(text);
             if (directId) {
-                await this._loadYouTubeTrack(directId, 'YouTube 舞曲', this.currentTrack.bpm || 120);
+                this.dom.btnYtSearch.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+                this.dom.btnYtSearch.disabled = true;
+                try {
+                    const meta = await this.ytEngine.fetchVideoMeta(directId);
+                    const title = (meta && meta.title) ? meta.title : 'YouTube 舞曲';
+                    await this._loadYouTubeTrack(directId, title, this.currentTrack.bpm || 120);
+                } finally {
+                    this.dom.btnYtSearch.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i>';
+                    this.dom.btnYtSearch.disabled = false;
+                }
                 return;
             }
 
@@ -997,6 +1085,12 @@
                             this._setCoachStatusTag('3D 即時領舞', true);
                             if (this.currentTrack.isYouTube) {
                                 this.ytEngine.playFromStart();
+                                // 若瀏覽器阻擋非同步自動播放，提醒使用者手動點一下播放器播放鍵
+                                setTimeout(() => {
+                                    if (this.state === 'playing' && this.currentTrack.isYouTube && !this.ytEngine.isActivelyPlaying()) {
+                                        this._showToast('若音樂尚未開始，請開啟「選歌・設定」按一下播放器播放鍵！', 'fa-brands fa-youtube');
+                                    }
+                                }, 1800);
                             } else {
                                 this.audio.startTrack(this.currentTrack);
                             }
@@ -1399,6 +1493,10 @@
 
         /** 遊戲主迴圈：生成打地鼠式空間靶點、驅動縮圈倒數、即時偵測手腳/身體是否揮進靶點圓區 */
         _updateSpatialTargets() {
+            // YouTube 模式緩衝或暫停中時先暫停推進時間，避免還沒聽到音樂就瘋狂跳 MISS
+            if (this.currentTrack.isYouTube && !this.ytEngine.isActivelyPlaying()) {
+                return;
+            }
             const songTime = this._getCurrentSongTime();
             const duration = this.currentTrack.duration;
             this.dom.songProgressFill.style.width = Math.min(100, (songTime / duration) * 100) + '%';
