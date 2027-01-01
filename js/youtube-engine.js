@@ -34,8 +34,21 @@
         return null;
     }
 
-    /**
-     * 內建 8 首熱門「保證可內嵌播放」電音熱舞快選清單（NCS 無版權電子舞曲，
+    const PIPED_INSTANCES = [
+        'https://pipedapi.kavin.rocks',
+        'https://pipedapi.tokhmi.xyz',
+        'https://pipedapi.moomoo.me',
+        'https://api.piped.private.coffee',
+        'https://pipedapi.adminforge.de'
+    ];
+
+    const INVIDIOUS_INSTANCES = [
+        'https://inv.nadeko.net',
+        'https://invidious.nerdvpn.de',
+        'https://yewtu.be'
+    ];
+
+    /** 內建 8 首熱門「保證可內嵌播放」電音熱舞快選清單（NCS 無版權電子舞曲，
      * 避免大型唱片公司官方 MV 因版權限制回傳錯誤 101 / 150 禁止內嵌）
      */
     const QUICK_YT_PICKS = [
@@ -103,32 +116,41 @@
             } catch (_) {}
         }
 
-        /** 使用官方免金鑰 oEmbed API 抓取任何 YouTube 影片的真實歌名與頻道名稱 */
+        /** 使用官方免金鑰 oEmbed 與 noembed 雙端點抓取任何 YouTube 影片的真實歌名與頻道名稱 */
         async fetchVideoMeta(videoId) {
             const cleanId = parseYouTubeId(videoId);
             if (!cleanId) return null;
-            const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent('https://www.youtube.com/watch?v=' + cleanId)}&format=json`;
-            try {
-                const controller = new AbortController();
-                const timer = setTimeout(() => controller.abort(), 4000);
-                const res = await fetch(oembedUrl, { signal: controller.signal });
-                clearTimeout(timer);
-                if (!res.ok) return null;
-                const data = await res.json();
-                return {
-                    videoId: cleanId,
-                    title: data.title || 'YouTube 舞曲',
-                    author: data.author_name || '',
-                    thumb: `https://i.ytimg.com/vi/${cleanId}/mqdefault.jpg`
-                };
-            } catch (_) {
-                return {
-                    videoId: cleanId,
-                    title: 'YouTube 舞曲 (' + cleanId + ')',
-                    author: '',
-                    thumb: `https://i.ytimg.com/vi/${cleanId}/mqdefault.jpg`
-                };
+            const watchUrl = 'https://www.youtube.com/watch?v=' + cleanId;
+            const endpoints = [
+                `https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl)}&format=json`,
+                `https://noembed.com/embed?url=${encodeURIComponent(watchUrl)}`
+            ];
+            for (let i = 0; i < endpoints.length; i++) {
+                try {
+                    const controller = new AbortController();
+                    const timer = setTimeout(() => controller.abort(), 3500);
+                    const res = await fetch(endpoints[i], { signal: controller.signal });
+                    clearTimeout(timer);
+                    if (!res.ok) continue;
+                    const data = await res.json();
+                    if (data && data.title) {
+                        return {
+                            videoId: cleanId,
+                            title: data.title,
+                            author: data.author_name || '',
+                            thumb: data.thumbnail_url || `https://i.ytimg.com/vi/${cleanId}/mqdefault.jpg`
+                        };
+                    }
+                } catch (_) {
+                    // 自動嘗試下一個端點
+                }
             }
+            return {
+                videoId: cleanId,
+                title: 'YouTube 舞曲 (' + cleanId + ')',
+                author: '',
+                thumb: `https://i.ytimg.com/vi/${cleanId}/mqdefault.jpg`
+            };
         }
 
         /** 動態載入官方 YouTube IFrame Player API */
@@ -172,38 +194,109 @@
         }
 
         /**
-         * 免 API Key 即時搜尋 YouTube 音樂影片：
-         * 1. 優先呼叫本地免金鑰端點 /api/yt-search?q=...（支援搜尋任何中文/英文/K-Pop 歌曲！）
-         * 2. 若環境為純靜態託管無後端代理，則即時篩選內建 8 首熱門快選並提供外部搜尋連結指引
+         * 雙模免 API Key 即時搜尋 YouTube 音樂影片（比照 karaoke-shen-web 架構升級）：
+         * 1. 若有本地後端（server.py）優先呼叫 /api/yt-search?q=...（最穩最快！）
+         * 2. 若為純靜態託管（如 GitHub Pages），自動輪詢 Piped / Invidious 公開免金鑰節點
+         * 3. 若公開節點皆暫時受限，即時篩選內建 8 首熱門快選並提供外部搜尋連結指引
          */
         async searchVideos(query) {
             const q = String(query || '').trim();
             if (!q) return { items: [], fallback: false };
 
             const searchUrl = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
+            const host = (global.location && global.location.hostname) || '';
+            const isStaticHost =
+                global.location.protocol === 'file:' ||
+                host.endsWith('.github.io') ||
+                host.endsWith('.vercel.app') ||
+                host.endsWith('.netlify.app') ||
+                host.endsWith('.pages.dev');
 
-            // 1. 免金鑰本地代理端點（由 server.py 提供，免填任何 API Key！）
-            try {
-                const controller = new AbortController();
-                const timer = setTimeout(() => controller.abort(), 8500);
-                const res = await fetch(`/api/yt-search?q=${encodeURIComponent(q)}`, { signal: controller.signal });
-                clearTimeout(timer);
-                if (res.ok) {
-                    const data = await res.json();
-                    if (data && data.ok && Array.isArray(data.items) && data.items.length > 0) {
-                        return {
-                            items: data.items,
-                            fallback: false,
-                            searchUrl,
-                            source: 'local-proxy'
-                        };
+            // 1. 本地 server.py 免金鑰搜尋端點（最穩最快，零 API Key！）
+            if (!isStaticHost) {
+                try {
+                    const controller = new AbortController();
+                    const timer = setTimeout(() => controller.abort(), 8500);
+                    const res = await fetch(`/api/yt-search?q=${encodeURIComponent(q)}`, { signal: controller.signal });
+                    clearTimeout(timer);
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data && data.ok && Array.isArray(data.items) && data.items.length > 0) {
+                            return { items: data.items, fallback: false, searchUrl, source: 'local-proxy' };
+                        }
                     }
+                } catch (_) {
+                    // 自動平滑轉往純前端公開節點
                 }
-            } catch (_) {
-                // 純靜態環境無後端時自動平滑回退
             }
 
-            // 2. 內建 8 首熱門可內嵌舞曲即時關鍵字比對
+            // 2. 純靜態網頁模式：輪詢 Piped 多節點（與 karaoke-shen-web 同款）
+            for (let i = 0; i < PIPED_INSTANCES.length; i++) {
+                try {
+                    const controller = new AbortController();
+                    const timer = setTimeout(() => controller.abort(), 3500);
+                    const res = await fetch(
+                        `${PIPED_INSTANCES[i]}/search?q=${encodeURIComponent(q)}&filter=videos`,
+                        { signal: controller.signal }
+                    );
+                    clearTimeout(timer);
+                    if (!res.ok) continue;
+                    const data = await res.json();
+                    const rawItems = (data && data.items) || [];
+                    const mapped = rawItems
+                        .map((item) => {
+                            const vid = parseYouTubeId(item.url || '');
+                            if (!vid) return null;
+                            return {
+                                videoId: vid,
+                                title: item.title || `YouTube 影片 (${vid})`,
+                                author: item.uploaderName || '',
+                                durationText: item.duration > 0
+                                    ? `${Math.floor(item.duration / 60)}:${String(item.duration % 60).padStart(2, '0')}`
+                                    : '',
+                                thumb: item.thumbnail || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`
+                            };
+                        })
+                        .filter(Boolean)
+                        .slice(0, 8);
+                    if (mapped.length > 0) {
+                        return { items: mapped, fallback: false, searchUrl, source: 'piped' };
+                    }
+                } catch (_) {}
+            }
+
+            // 3. 純靜態網頁備援：輪詢 Invidious 多節點
+            for (let i = 0; i < INVIDIOUS_INSTANCES.length; i++) {
+                try {
+                    const controller = new AbortController();
+                    const timer = setTimeout(() => controller.abort(), 3500);
+                    const res = await fetch(
+                        `${INVIDIOUS_INSTANCES[i]}/api/v1/search?q=${encodeURIComponent(q)}&type=video`,
+                        { signal: controller.signal }
+                    );
+                    clearTimeout(timer);
+                    if (!res.ok) continue;
+                    const data = await res.json();
+                    if (!Array.isArray(data) || data.length === 0) continue;
+                    const mapped = data
+                        .filter((item) => item && item.videoId)
+                        .slice(0, 8)
+                        .map((item) => ({
+                            videoId: item.videoId,
+                            title: item.title || `YouTube 影片 (${item.videoId})`,
+                            author: item.author || '',
+                            durationText: item.lengthSeconds > 0
+                                ? `${Math.floor(item.lengthSeconds / 60)}:${String(item.lengthSeconds % 60).padStart(2, '0')}`
+                                : '',
+                            thumb: `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`
+                        }));
+                    if (mapped.length > 0) {
+                        return { items: mapped, fallback: false, searchUrl, source: 'invidious' };
+                    }
+                } catch (_) {}
+            }
+
+            // 4. 最終備援：即時篩選內建 8 首熱門可內嵌舞曲
             const lowerQ = q.toLowerCase();
             const matchedQuick = QUICK_YT_PICKS
                 .filter((p) => p.title.toLowerCase().includes(lowerQ) || (p.tag && p.tag.includes(q)))
