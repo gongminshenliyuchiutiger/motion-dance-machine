@@ -48,18 +48,20 @@
         'https://yewtu.be'
     ];
 
-    /** 內建 8 首熱門「保證可內嵌播放」電音熱舞快選清單（NCS 無版權電子舞曲，
-     * 避免大型唱片公司官方 MV 因版權限制回傳錯誤 101 / 150 禁止內嵌）
+    /**
+     * 臺灣＆韓國近期流行舞曲主題快選（點擊直接以臺灣地區 gl=TW 優先搜尋最新熱門歌曲與舞蹈影片）
      */
     const QUICK_YT_PICKS = [
-        { videoId: 'K4DyBUG242c', title: 'Cartoon - On & On (feat. Daniel Levi)', bpm: 172, tag: '超嗨電音' },
-        { videoId: '3nQNiWdeH2Q', title: 'Janji - Heroes Tonight', bpm: 128, tag: '熱血派對' },
-        { videoId: 'bM7SZ5SBzyY', title: 'Alan Walker - Fade (NCS)', bpm: 90, tag: '經典電音' },
-        { videoId: 'J2X5mJ3HDYE', title: 'DEAF KEV - Invincible', bpm: 100, tag: '重拍律動' },
-        { videoId: 'n8X9_MgEdCg', title: 'TheFatRat - Unity', bpm: 105, tag: '歡樂電子' },
-        { videoId: '2Nv4k5G8Z8c', title: 'Elektronomia - Sky High', bpm: 128, tag: '能量爆棚' },
-        { videoId: 'p7ZsBPK656s', title: 'Disfigure - Blank', bpm: 140, tag: '動感節拍' },
-        { videoId: 'yJg-Y5byMMw', title: 'Warriyo - Mortals', bpm: 92, tag: '震撼舞曲' }
+        { query: 'BESTie Love Options dance practice', title: 'BESTie - Love Options', bpm: 128, tag: '近期爆紅' },
+        { query: 'A2O LITE NEON dance', title: 'A2O LITE - NEON', bpm: 128, tag: '近期爆紅' },
+        { query: '臺灣流行舞曲 熱門 MV', title: '臺灣熱門流行', bpm: 124, tag: '臺灣流行' },
+        { query: 'KPOP 近期流行 舞蹈版 dance practice', title: '韓國流行熱舞', bpm: 128, tag: '韓國熱舞' },
+        { query: 'Energy 星期五晚上', title: 'Energy 星期五晚上', bpm: 126, tag: '臺灣神曲' },
+        { query: 'APT ROSE Bruno Mars', title: 'APT. 熱門舞曲', bpm: 149, tag: '全球爆紅' },
+        { query: 'aespa IVE 舞蹈 dance', title: 'aespa / IVE', bpm: 122, tag: '韓國女團' },
+        { query: 'LE SSERAFIM dance practice', title: 'LE SSERAFIM', bpm: 124, tag: '韓國熱舞' },
+        { query: '臺灣 派對 舞曲 DJ 串燒', title: '臺灣派對舞曲', bpm: 130, tag: '派對嗨歌' },
+        { query: 'BTS BLACKPINK 熱門 舞蹈', title: 'BTS / BLACKPINK', bpm: 125, tag: '經典 K-POP' }
     ];
 
     const YT_ERROR_MESSAGES = {
@@ -296,23 +298,13 @@
                 } catch (_) {}
             }
 
-            // 4. 最終備援：即時篩選內建 8 首熱門可內嵌舞曲
-            const lowerQ = q.toLowerCase();
-            const matchedQuick = QUICK_YT_PICKS
-                .filter((p) => p.title.toLowerCase().includes(lowerQ) || (p.tag && p.tag.includes(q)))
-                .map((p) => ({
-                    videoId: p.videoId,
-                    title: p.title,
-                    author: p.tag || '精選快選',
-                    bpm: p.bpm,
-                    thumb: `https://i.ytimg.com/vi/${p.videoId}/mqdefault.jpg`
-                }));
-
+            // 4. 最終備援：提示使用者前往臺灣版 YouTube 搜尋
+            const twSearchUrl = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q) + '&gl=TW&hl=zh-TW';
             return {
-                items: matchedQuick,
+                items: [],
                 fallback: true,
-                searchUrl,
-                source: 'quick-picks'
+                searchUrl: twSearchUrl,
+                source: 'fallback'
             };
         }
 

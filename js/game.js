@@ -900,7 +900,7 @@
             return this.audio.getSongTime();
         }
 
-        /** 渲染熱門 YouTube 熱舞快選按鈕 */
+        /** 渲染臺灣＆韓國近期流行舞曲主題快選按鈕（點擊即以臺灣地區優先搜尋） */
         _renderYtQuickPicks() {
             if (!this.dom.ytQuickPicks) return;
             const picks = this.ytEngine.getQuickPicks();
@@ -909,8 +909,12 @@
                 const btn = document.createElement('button');
                 btn.type = 'button';
                 btn.className = 'yt-quick-chip';
-                btn.innerHTML = `<i class="fa-solid fa-play"></i><span>${this._escapeHtml(p.title.split(' - ')[1] || p.title)}</span>`;
-                btn.addEventListener('click', () => this._loadYouTubeTrack(p.videoId, p.title, p.bpm));
+                btn.innerHTML = `<i class="fa-solid fa-fire"></i><span>${this._escapeHtml(p.title)}</span>`;
+                btn.addEventListener('click', () => {
+                    const q = p.query || p.title;
+                    if (this.dom.ytSearchInput) this.dom.ytSearchInput.value = p.title;
+                    this._handleYtSearchOrUrl(q);
+                });
                 this.dom.ytQuickPicks.appendChild(btn);
             });
         }

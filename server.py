@@ -27,7 +27,8 @@ def fetch_youtube_search_results(query, limit=8):
     if not q:
         return []
 
-    url = "https://www.youtube.com/results?search_query=" + urllib.parse.quote(q)
+    # 加上 gl=TW&hl=zh-TW，讓搜尋結果偏向臺灣地區流行排序與繁體中文標題
+    url = f"https://www.youtube.com/results?search_query={urllib.parse.quote(q)}&gl=TW&hl=zh-TW"
     req = urllib.request.Request(
         url,
         headers={
@@ -36,7 +37,7 @@ def fetch_youtube_search_results(query, limit=8):
                 "AppleWebKit/537.36 (KHTML, like Gecko) "
                 "Chrome/124.0.0.0 Safari/537.36"
             ),
-            "Accept-Language": "zh-TW,zh;q=0.9,en-US;q=0.8,en;q=0.7",
+            "Accept-Language": "zh-TW,zh;q=0.95,en-US;q=0.7,en;q=0.6",
         },
     )
 
